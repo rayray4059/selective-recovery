@@ -23,6 +23,10 @@ class Workspace:
         out = subprocess.run(cmd, cwd=self.path, capture_output=True, text=True, check=True)
         return out.stdout.strip()
 
+    def show(self, rev, path):
+        cmd = ["git", "show", f"{rev}:{path}"]
+        return subprocess.run(cmd, cwd=self.path, capture_output=True, text=True, check=True).stdout
+
     def head(self):
         return self.git("rev-parse", "HEAD")
 

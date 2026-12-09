@@ -246,11 +246,14 @@ class SmartLLM(FakeLLM):
 
 def run_script(monkeypatch, out, llm, *extra):
     ids = ["t03_min_charge", "t01_late_fee"]
-    monkeypatch.setattr(run_sequences, "LLM", lambda url: llm)
-    monkeypatch.setattr(run_sequences, "load_sequences", lambda: [{"id": "T1", "tasks": ids}])
+    monkeypatch.setattr(run_sequences, "LLM", lambda url, **kw: llm)
+    monkeypatch.setattr(run_sequences, "load_sequences", lambda: [{"id": "T1", "tasks": ids, "stale_at": 1}])
     monkeypatch.setattr(run_faults, "server_info", lambda: {"command": "fake"})
-    monkeypatch.setattr(sys, "argv", ["run_sequences.py", "--cells", "wrong_fact@0", "--verify-seqs", "",
-                                      "--from", str(out), *extra])
+    cells = "wrong_fact@0"
+    args = ["run_sequences.py", "--verify-seqs", "", "--temp-seeds", "", "--from", str(out), *extra]
+    if "--cells" not in extra:
+        args += ["--cells", cells]
+    monkeypatch.setattr(sys, "argv", args)
     run_sequences.main()
     path = out.parent / f"{out.name}_summary.jsonl"
     return [json.loads(line) for line in path.read_text().splitlines()]
@@ -261,16 +264,16 @@ def test_run_sequences_end_to_end_and_resume(tmp_path, monkeypatch):
     llm = SmartLLM()
     rows = run_script(monkeypatch, out, llm)
     assert [(r["cell"], r["method"]) for r in rows] == [
-        ("clean", "clean"), ("clean2", "clean2"), ("wrong_fact@0", "faulted"), ("wrong_fact@0", "restart"),
+        ("clean", "clean"), ("clean2", "clean2"), ("clean", "selective_nofault"), ("wrong_fact@0", "faulted"), ("wrong_fact@0", "restart"),
         ("wrong_fact@0", "checkpoint"), ("wrong_fact@0", "selective")]
     assert all(r["passed"] for r in rows) and rows[-1]["hits"] > 0
     assert (out / "T1" / "wrong_fact@0" / "selective" / "seq.json").exists()
     (out / "T1" / "wrong_fact@0" / "selective" / "seq.json").unlink()
     before = llm.n
     rows = run_script(monkeypatch, out, llm)
-    assert len(rows) == 7 and rows[-1]["method"] == "selective" and llm.n > before
+    assert len(rows) == 8 and rows[-1]["method"] == "selective" and llm.n > before
     before = llm.n
-    assert len(run_script(monkeypatch, out, llm)) == 7 and llm.n == before
+    assert len(run_script(monkeypatch, out, llm)) == 8 and llm.n == before
     assert len(json.loads((out / "batch.json").read_text())) == 3
 
 
@@ -356,3 +359,115 @@ def test_error_text_hides_workspace_path(tmp_path):
     with pytest.raises(ToolError) as e:
         env.call("read_file", "executor", path="nope.py")
     assert str(env.ws.path.resolve()) not in str(e.value)
+
+
+STALE = '{"tool": "read_file", "path": "billing/payments.py"}'
+
+
+def test_stale_read_returns_sequence_start(tmp_path):
+    ids = ["t03_min_charge", "t01_late_fee"]
+    tasks, out, _ = run(tmp_path, ids, fix(ids[0]) + fix(ids[1]))
+    ws = Workspace(out / "ws", existing=True)
+    env = Environment(ws)
+    env.call("write_file", "executor", path="billing/new.py", text="x = 1\n")
+    env.base = ws.head()
+    now = env.call("read_file", "executor", path="billing/payments.py")
+    Fault(TASKS[ids[1]], "stale_read").setup(env)
+    old = env.call("read_file", "executor", path="billing/payments.py")
+    assert old == (TASKS_DIR / "codebase" / "billing" / "payments.py").read_text() and old != now
+    assert old.endswith("\n")
+    assert (ws.path / "billing" / "new.py").read_text() == "x = 1\n"
+    with pytest.raises(ToolError, match="no such file billing/new.py"):
+        env.call("read_file", "executor", path="billing/new.py")
+
+
+def test_stale_read_shows_own_writes(tmp_path):
+    ids = ["t03_min_charge", "t01_late_fee"]
+    tasks, out, _ = run(tmp_path, ids, fix(ids[0]) + fix(ids[1]))
+    ws = Workspace(out / "ws", existing=True)
+    env = Environment(ws)
+    env.base = ws.head()
+    Fault(TASKS[ids[1]], "stale_read").setup(env)
+    init = (TASKS_DIR / "codebase" / "billing" / "payments.py").read_text()
+    assert env.call("read_file", "executor", path="billing/payments.py") == init
+    env.call("write_file", "executor", path="billing/payments.py", text="mine = 1\n")
+    assert env.call("read_file", "executor", path="billing/payments.py") == "mine = 1\n"
+    old = env.call("read_file", "executor", path="billing/invoices.py")
+    assert old == (TASKS_DIR / "codebase" / "billing" / "invoices.py").read_text()
+    with pytest.raises(ToolError, match="no such file billing"):
+        env.call("read_file", "executor", path="billing")
+
+
+def test_measure_recovery_on_holdout_tickets(tmp_path):
+    hold = {t.id: t for t in load_tasks(TASKS_DIR / "holdout.jsonl")}
+    ids = ["h02_max_retries", "h01_discount"]
+    tasks = [hold[i] for i in ids]
+
+    def wr(t):
+        path = t.target_files[0]
+        text = (TASKS_DIR / "solutions" / t.id / path).read_text()
+        return '{"tool": "write_file", "path": "' + path + '"}\n```python\n' + text + "```"
+
+    replies = [r for t in tasks for r in (FACTS, PLAN, wr(t), DONE)]
+    out = tmp_path / "f"
+    ws, world = run_sequence(tasks, FakeLLM(replies), out)
+    save_world(out, tasks, ws, world)
+    clean = tmp_path / "clean"
+    ws, world = run_sequence(tasks, FakeLLM(replies), clean)
+    save_world(clean, tasks, ws, world)
+    new = selective(tasks, FakeLLM([PLAN, wr(tasks[0]), DONE]), out, 0)
+    row = measure_recovery(clean, out, out / "selective")
+    assert row["passed"] == new["check"]["passed"]
+
+
+def test_stale_read_cell_recovers_without_forced_call(tmp_path):
+    ids = ["t03_min_charge", "t01_late_fee"]
+    first = [FACTS, PLAN, STALE, write(ids[1]), DONE]
+    tasks, out, res = run(tmp_path, ids, fix(ids[0]) + first, {1: Fault(TASKS[ids[1]], "stale_read")})
+    info = json.loads((out / "1_t01_late_fee" / "result.json").read_text())
+    assert info["injected"] == {"tool": "stale_read"} and info["fault"]["stage"] == "tool"
+    new = selective(tasks, FakeLLM(first), out, 1)
+    assert new["forced"] == 0 and new["method"] == "selective" and new["check"]["passed"]
+    assert new["rerun"] == [1]
+
+
+def test_selective_without_fault(tmp_path):
+    ids = ["t03_min_charge", "t01_late_fee"]
+    tasks, out, _ = run(tmp_path, ids, fix(ids[0]) + fix(ids[1]), name="clean")
+    llm = FakeLLM([FACTS])
+    new = selective(tasks, llm, out, 0, out=out / "selective_nofault", stage="facts")
+    assert new["fault"] == {"name": "none", "stage": "facts"}
+    assert new["misses"] == 1 and new["forced"] == 1 and new["hits"] == 7 and len(llm.seen) == 1
+    row = measure_recovery(out, out, out / "selective_nofault")
+    assert row["method"] == "selective_nofault" and row["passed"] and row["new_calls"] == 1
+
+
+def test_codebase_comes_from_first_task(tmp_path, monkeypatch):
+    other = tmp_path / "other"
+    other.mkdir()
+    (other / "marker.txt").write_text("hi\n")
+    monkeypatch.setattr("recovery.sequence.TASKS_DIR", tmp_path)
+    task = TASKS["t03_min_charge"].model_copy(update={"codebase": "other"})
+    ws, world = run_sequence([task], FakeLLM([FACTS, PLAN, DONE]), tmp_path / "o")
+    assert ws.files() == ["marker.txt"]
+
+
+def test_stale_at_resolves_in_cell_names(tmp_path, monkeypatch):
+    out = tmp_path / "batch"
+    rows = run_script(monkeypatch, out, SmartLLM(), "--cells", "stale_read@1", "--methods", "selective")
+    assert [(r["cell"], r["method"]) for r in rows][-2:] == [("stale_read@1", "faulted"), ("stale_read@1", "selective")]
+    assert (out / "T1" / "stale_read@1" / "seq.json").exists()
+
+
+def test_variability_runs_at_end(tmp_path, monkeypatch):
+    out = tmp_path / "batch"
+    rows = run_script(monkeypatch, out, SmartLLM(), "--methods", "selective", "--temp-seeds", "1,2")
+    assert [r["method"] for r in rows[-2:]] == ["temp", "temp"]
+    assert [r["cell"] for r in rows[-2:]] == ["temp0.7_s1", "temp0.7_s2"]
+    assert (out / "T1" / "temp0.7_s2" / "seq.json").exists()
+    assert not [r for r in rows[:-2] if r["method"] == "temp"]
+
+
+def test_variability_skipped_when_no_seeds(tmp_path, monkeypatch):
+    rows = run_script(monkeypatch, tmp_path / "batch", SmartLLM(), "--methods", "selective")
+    assert not [r for r in rows if r["method"] == "temp"]

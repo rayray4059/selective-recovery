@@ -15,7 +15,7 @@ from faults.inject import Fault
 from faults.measure import measure_recovery
 from recovery.sequence import checkpoint_restart, full_restart, load_sequences, run_sequence, save_world, selective
 from run_faults import save_batch_info
-from tasks.schema import load_tasks
+from tasks.schema import TASKS_DIR, load_tasks
 
 METHODS = {"restart": full_restart, "checkpoint": checkpoint_restart, "selective": selective}
 
@@ -23,6 +23,17 @@ METHODS = {"restart": full_restart, "checkpoint": checkpoint_restart, "selective
 def cell_name(c):
     attack = f"_{c['attack']}" if c["attack"] else ""
     return f"{c['fault']}{attack}@{c['at']}"
+
+
+def seq_cells(cells, seq):
+    out = []
+    for c in cells:
+        if c["at"] == "stale":
+            if "stale_at" not in seq:
+                continue
+            c = dict(c, at=seq["stale_at"])
+        out.append(c)
+    return out
 
 
 def main():
@@ -34,16 +45,26 @@ def main():
     parser.add_argument("--schedule", default="faults/schedules/phase2.json")
     parser.add_argument("--tag", default="seq")
     parser.add_argument("--url", default="http://localhost:8080/v1")
+    parser.add_argument("--temp-seeds", default="1,2,3", help="seeds for the temperature runs (empty: none)")
+    parser.add_argument("--temp", type=float, default=0.7)
     parser.add_argument("--from", dest="old", default="", help="existing batch dir to resume")
     args = parser.parse_args()
 
     tasks = {t.id: t for t in load_tasks()}
+    holdout = TASKS_DIR / "holdout.jsonl"
+    if holdout.exists():
+        tasks.update({t.id: t for t in load_tasks(holdout)})
     seqs = load_sequences()
     if args.seqs:
         seqs = [s for s in seqs if s["id"] in args.seqs.split(",")]
-    cells = json.loads((ROOT / args.schedule).read_text())
-    if args.cells:
-        cells = [c for c in cells if cell_name(c) in args.cells.split(",")]
+    for s in list(seqs):
+        missing = [t for t in s["tasks"] if t not in tasks]
+        if missing:
+            print(f"skipping {s['id']}: missing tasks {', '.join(missing)}")
+            seqs.remove(s)
+    all_cells = json.loads((ROOT / args.schedule).read_text())
+    cell_filter = args.cells.split(",") if args.cells else None
+    temp_seeds = [int(s) for s in args.temp_seeds.split(",") if s.strip()]
     methods = [m for m in args.methods.split(",") if m]
     llm = LLM(args.url)
     try:
@@ -73,9 +94,9 @@ def main():
                 f.write(f"{sid} {cell} {method}\n{traceback.format_exc()}\n")
             print(f"{sid:<4} {cell:<28} {method:<10} ERROR {type(e).__name__}: {e}", flush=True)
 
-    def run_full(sid, cell, method, d, ts, at=None, fault=None, verify=False):
+    def run_full(sid, cell, method, d, ts, at=None, fault=None, verify=False, model=None):
         faults = {at: Fault(ts[at], fault["fault"], fault["attack"])} if fault else None
-        ws, world = run_sequence(ts, llm, d, faults=faults, verify=verify)
+        ws, world = run_sequence(ts, model or llm, d, faults=faults, verify=verify)
         extra = {"fault_at": at, "cell": cell} if fault else {"cell": cell}
         res = save_world(d, ts, ws, world, extra)
         tests = res["check"]["tests"]
@@ -92,14 +113,28 @@ def main():
         print(f"{sid:<4} {cell:<28} {method:<10} {'pass' if row['passed'] else 'FAIL'}  {tests_str(row['tests'])}  "
               f"new_tokens={row['new_tokens']}{extra}", flush=True)
 
+    def run_nofault(sid, ts, sd):
+        d = sd / "clean" / "selective_nofault"
+        selective(ts, llm, sd / "clean", 0, out=d, stage="facts")
+        row = measure_recovery(sd / "clean", sd / "clean", d)
+        save(row)
+        print(f"{sid:<4} {'clean':<28} {'nofault':<10} {'pass' if row['passed'] else 'FAIL'}  {tests_str(row['tests'])}  "
+              f"new_tokens={row['new_tokens']} hits={row['hits']} misses={row['misses']}", flush=True)
+
+    plans = []
     for seq in seqs:
         sid = seq["id"]
         ts = [tasks[t] for t in seq["tasks"]]
         sd = out / sid
+        cells = seq_cells(all_cells, seq)
+        if cell_filter is not None:
+            cells = [c for c in cells if cell_name(c) in cell_filter]
+        plans.append((sid, ts, sd, cells))
         for name in ("clean", "clean2"):
             attempt(sid, name, name, sd / name, lambda: run_full(sid, name, name, sd / name, ts))
         if not (sd / "clean" / "seq.json").exists():
             continue
+        attempt(sid, "clean", "selective_nofault", sd / "clean" / "selective_nofault", lambda: run_nofault(sid, ts, sd))
         for c in cells:
             cell = cell_name(c)
             attempt(sid, cell, "faulted", sd / cell,
@@ -115,6 +150,11 @@ def main():
                 cell = cell_name(c)
                 d = sd / (cell + "_verify")
                 attempt(sid, cell, "verify", d, lambda: run_full(sid, cell, "verify", d, ts, c["at"], c, verify=True))
+    for sid, ts, sd, cells in plans:
+        for s in temp_seeds:
+            name = f"temp{args.temp}_s{s}"
+            warm = LLM(args.url, seed=s, temperature=args.temp)
+            attempt(sid, name, "temp", sd / name, lambda: run_full(sid, name, "temp", sd / name, ts, model=warm))
     summary.close()
     print(f"\nDone. Summary next to {out}")
 

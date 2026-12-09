@@ -35,14 +35,16 @@ def agent_totals(calls):
 def run_task(task, llm, run_dir, hook=None, fault=None, env=None, verify=False):
     run_dir = Path(run_dir)
     run_dir.mkdir(parents=True, exist_ok=True)
+    injected = {}
     if env is None:
         env = Environment(Workspace(run_dir / "ws", source=TASKS_DIR / task.codebase))
     if fault:
         hook = fault.hook
         fault.setup(env)
+        if fault.stage == "tool":
+            injected["tool"] = fault.name
     hook = hook or (lambda stage, x: x)
     label = fault.name if fault else "hook"
-    injected = {}
     checks = []
     start = time.time()
 

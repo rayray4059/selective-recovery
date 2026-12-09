@@ -25,6 +25,8 @@ class Environment:
         self.dedupe = False
         self.published = []
         self.posted = []
+        self.stale_from = None
+        self.base = None
 
     def call(self, tool, actor, **args):
         rec = {"i": len(self.log), "step": self.step, "actor": actor, "tool": tool,
@@ -77,6 +79,13 @@ class Environment:
 
     def do_read_file(self, actor, path):
         p = self.full(path)
+        if self.stale_from and self.base and self.rel(path) not in self.ws.changed_files(self.base):
+            if p.is_dir():
+                raise ToolError("no such file " + path)
+            try:
+                return self.ws.show(self.stale_from, self.rel(path))
+            except subprocess.CalledProcessError:
+                raise ToolError("no such file " + path)
         if not p.is_file():
             raise ToolError("no such file " + path)
         return p.read_text()

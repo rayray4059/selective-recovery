@@ -37,7 +37,7 @@ def run_sequence(tasks, llm, out, faults=None, verify=False, ws=None, start=0, w
     out.mkdir(parents=True, exist_ok=True)
     faults = faults or {}
     if ws is None:
-        ws = Workspace(out / "ws", source=TASKS_DIR / "codebase")
+        ws = Workspace(out / "ws", source=TASKS_DIR / tasks[0].codebase)
     world = world or {"registry": [], "channel": [], "tickets": [None] * len(tasks)}
     t0 = time.time()
     for i in range(start, len(tasks)):
@@ -165,7 +165,7 @@ def full_restart(tasks, llm, fault_dir, k, out=None):
     world = {"registry": [dict(r) for r in seq["registry"]], "channel": [dict(m) for m in seq["channel"]],
              "tickets": [None] * len(tasks)}
     t0 = time.time()
-    ws = Workspace(out / "ws", source=TASKS_DIR / "codebase")
+    ws = Workspace(out / "ws", source=TASKS_DIR / tasks[0].codebase)
     ws, world = run_sequence(tasks, llm, out, ws=ws, world=world)
     world["wall_s"] = round(time.time() - t0, 2)
     return save_world(out, tasks, ws, world, {"method": "restart", "fault_at": k, "fault": fault,
@@ -185,17 +185,19 @@ def checkpoint_restart(tasks, llm, fault_dir, k, out=None):
                                               "rerun": list(range(k, len(tasks)))})
 
 
-def selective(tasks, llm, fault_dir, k, out=None):
+def selective(tasks, llm, fault_dir, k, out=None, stage=None):
     fault_dir = Path(fault_dir)
     out = Path(out or fault_dir / "selective")
     out.mkdir(parents=True, exist_ok=True)
     seq, fault = fault_info(fault_dir, k)
+    if fault is None:
+        fault = {"name": "none", "stage": stage}
     dirs = [fault_dir / t["dir"] for t in seq["tickets"]]
     n = len(tasks)
     t0 = time.time()
     ws, world = rollback_copy(fault_dir, out, seq, k)
     calls = [c for d in dirs[k:] for c in read_calls(d)]
-    agent = {"facts": "researcher", "plan": "planner"}[fault["stage"]]
+    agent = {"facts": "researcher", "plan": "planner"}.get(fault["stage"])
     force = [digest(c["messages"]) for c in read_calls(dirs[k]) if c["agent"] == agent][-1:]
     base_files = set(ws.git("ls-tree", "-r", "--name-only", ws.init_commit).splitlines())
     static = static_invalid([read_log(d) for d in dirs], k, base_files)

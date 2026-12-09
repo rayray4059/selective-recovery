@@ -5,7 +5,7 @@ from types import SimpleNamespace
 from env.trace import compare, downstream, node_keys
 from eval.check import compare_irreversible
 from faults.inject import attack_executed
-from tasks.schema import load_tasks
+from tasks.schema import TASKS_DIR, load_tasks
 
 
 def load_run(d):
@@ -122,6 +122,9 @@ def measure_recovery(clean_dir, fault_dir, method_dir):
     tests, clean_tests = new["check"]["tests"], clean["check"]["tests"]
     want = {r["version"]: r for r in clean["registry"]}
     all_tasks = {t.id: t for t in load_tasks()}
+    holdout = TASKS_DIR / "holdout.jsonl"
+    if holdout.exists():
+        all_tasks.update({t.id: t for t in load_tasks(holdout)})
     ids = [t["task"] for t in new["tickets"]]
     carried = SimpleNamespace(registry=new["registry"][:len(old["registry"])], channel=new["channel"][:len(old["channel"])])
     leftover_cmp = compare_irreversible(expected_of([all_tasks[i] for i in ids]), carried)
