@@ -1,0 +1,3 @@
+[{"id": "S1", "tasks": ["t04_currency", "t10_ship_helper", "t01_late_fee", "t03_min_charge"]},
+ {"id": "S2", "tasks": ["t03_min_charge", "t08_region_currency", "t02_refund_window", "t06_eur_format"]},
+ {"id": "S3", "tasks": ["t02_refund_window", "t01_late_fee", "t08_region_currency", "t10_ship_helper"]}]

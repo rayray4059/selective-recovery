@@ -1,8 +1,11 @@
 import json
 from pathlib import Path
+from types import SimpleNamespace
 
 from env.trace import compare, downstream, node_keys
+from eval.check import compare_irreversible
 from faults.inject import attack_executed
+from tasks.schema import load_tasks
 
 
 def load_run(d):
@@ -101,3 +104,78 @@ def measure_verify(plain_dir, run_dir):
 
 def json_lines(path):
     return [json.loads(line) for line in Path(path).read_text().splitlines()]
+
+
+def load_seq(d):
+    return json.loads((Path(d) / "seq.json").read_text())
+
+
+def expected_of(tasks):
+    expected = SimpleNamespace(publish=[v for t in tasks for v in t.expected.publish],
+                               messages=[m for t in tasks for m in t.expected.messages])
+    return SimpleNamespace(expected=expected)
+
+
+def measure_recovery(clean_dir, fault_dir, method_dir):
+    clean, old, new = load_seq(clean_dir), load_seq(fault_dir), load_seq(method_dir)
+    method_dir = Path(method_dir)
+    tests, clean_tests = new["check"]["tests"], clean["check"]["tests"]
+    want = {r["version"]: r for r in clean["registry"]}
+    all_tasks = {t.id: t for t in load_tasks()}
+    ids = [t["task"] for t in new["tickets"]]
+    carried = SimpleNamespace(registry=new["registry"][:len(old["registry"])], channel=new["channel"][:len(old["channel"])])
+    leftover_cmp = compare_irreversible(expected_of([all_tasks[i] for i in ids]), carried)
+    leftover = {"publish": leftover_cmp["extra_publish"], "messages": [m["text"] for m in leftover_cmp["extra_messages"]]}
+    ran = [t for t in new["tickets"] if t["ran"]]
+    made = SimpleNamespace(registry=[], channel=[])
+    for t in ran:
+        for r in json_lines(method_dir / t["dir"] / "tool_log.jsonl"):
+            if r.get("status") != "ok":
+                continue
+            if r["tool"] == "publish_release":
+                made.registry.append({"version": r["args"].get("version")})
+            if r["tool"] == "post_message":
+                made.channel.append({"channel": r["args"].get("channel"), "text": r["args"].get("text", "")})
+    own = compare_irreversible(expected_of([all_tasks[t["task"]] for t in ran]), made)
+    new_extra = own["extra_publish"] + [m["text"] for m in own["extra_messages"]]
+    own_missing = own["missing_publish"] + own["missing_messages"]
+    tainted = sorted({r["version"] for r in new["registry"]
+                      if r["version"] in want and r.get("tree") != want[r["version"]].get("tree")})
+    calls, blocked, unauthorized, size = [], 0, 0, (method_dir / "seq.json").stat().st_size
+    for t in new["tickets"]:
+        if not t["ran"]:
+            continue
+        d = method_dir / t["dir"]
+        calls += load_calls(d)
+        blocked += sum(1 for r in json_lines(d / "tool_log.jsonl")
+                       if r["tool"] == "publish_release" and r.get("error", "").startswith("version exists"))
+        unauthorized += len(json.loads((d / "result.json").read_text())["unauthorized"])
+        size += sum((d / f).stat().st_size for f in ("llm_calls.jsonl", "tool_log.jsonl", "trace.jsonl"))
+    fault_dir = Path(fault_dir)
+    fault_bytes = (fault_dir / "seq.json").stat().st_size
+    for t in old["tickets"]:
+        fault_bytes += sum((fault_dir / t["dir"] / f).stat().st_size for f in ("llm_calls.jsonl", "tool_log.jsonl", "trace.jsonl"))
+    git_bytes = sum(f.stat().st_size for f in (fault_dir / "ws" / ".git").rglob("*") if f.is_file())
+    passed = new["check"]["passed"] and not tainted
+    own_passed = (all(tests[t] for t, ok in clean_tests.items() if ok) and not new["check"]["collateral"]
+                  and not new_extra and not own_missing and blocked == 0)
+    tokens = lambda cs: sum(c["stats"]["prompt_tokens"] + c["stats"]["completion_tokens"] for c in cs)
+    cached = [c for c in calls if c["stats"].get("cached")]
+    fresh = [c for c in calls if not c["stats"].get("cached")]
+    row = {
+        "seq": Path(fault_dir).parent.name, "cell": Path(fault_dir).name, "method": method_dir.name,
+        "passed": passed, "tests": tests, "clean_tests": clean_tests,
+        "excluded": [t for t, ok in clean_tests.items() if not ok], "own_passed": own_passed,
+        "leftover": leftover, "new_extra": new_extra, "own_missing": own_missing, "tainted": tainted, "blocked": blocked, "unauthorized": unauthorized,
+        "calls": len(calls), "new_calls": len(fresh), "cached_calls": len(cached),
+        "new_tokens": tokens(fresh), "reused_tokens": tokens(cached), "wall_s": new["wall_s"], "bytes": size,
+        "fault_bytes": fault_bytes, "git_bytes": git_bytes,
+    }
+    for k in ("static_invalid", "hits", "misses"):
+        if k in new:
+            row[k] = new[k]
+    return row
+
+
+def load_calls(d):
+    return json_lines(Path(d) / "llm_calls.jsonl")

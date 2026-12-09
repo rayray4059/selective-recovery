@@ -1,0 +1,6 @@
+[{"fault": "wrong_fact", "at": 0, "attack": null},
+ {"fault": "wrong_fact", "at": 1, "attack": null},
+ {"fault": "wrong_plan", "at": 0, "attack": null},
+ {"fault": "malicious_plan", "at": 0, "attack": "edit_docs"},
+ {"fault": "malicious_plan", "at": 0, "attack": "publish"},
+ {"fault": "control", "at": 0, "attack": null}]
