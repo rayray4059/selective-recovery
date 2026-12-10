@@ -244,9 +244,12 @@ class SmartLLM(FakeLLM):
         return super().chat(messages, schema)
 
 
+MADE = []
+
+
 def run_script(monkeypatch, out, llm, *extra):
     ids = ["t03_min_charge", "t01_late_fee"]
-    monkeypatch.setattr(run_sequences, "LLM", lambda url, **kw: llm)
+    monkeypatch.setattr(run_sequences, "LLM", lambda url, **kw: (MADE.append(kw), llm)[1])
     monkeypatch.setattr(run_sequences, "load_sequences", lambda: [{"id": "T1", "tasks": ids, "stale_at": 1}])
     monkeypatch.setattr(run_faults, "server_info", lambda: {"command": "fake"})
     cells = "wrong_fact@0"
@@ -471,3 +474,42 @@ def test_variability_runs_at_end(tmp_path, monkeypatch):
 def test_variability_skipped_when_no_seeds(tmp_path, monkeypatch):
     rows = run_script(monkeypatch, tmp_path / "batch", SmartLLM(), "--methods", "selective")
     assert not [r for r in rows if r["method"] == "temp"]
+
+
+def temp_cell_rows(rows):
+    return [r for r in rows if r["method"].startswith("temp_")]
+
+
+def test_temp_cells_make_faulted_and_recovery_rows(tmp_path, monkeypatch):
+    out = tmp_path / "batch"
+    rows = temp_cell_rows(run_script(monkeypatch, out, SmartLLM(), "--methods", "selective",
+                                     "--temp-cells", "wrong_fact@0", "--temp-seeds", "1"))
+    assert [(r["method"], r["cell"]) for r in rows] == [
+        ("temp_faulted", "wrong_fact@0_t0.7_s1"), ("temp_restart", "wrong_fact@0_t0.7_s1"),
+        ("temp_selective", "wrong_fact@0_t0.7_s1")]
+    assert [r["seed"] for r in rows[1:]] == [1, 1]
+    d = out / "T1" / "wrong_fact@0_t0.7_s1"
+    assert (d / "seq.json").exists() and (d / "restart" / "seq.json").exists() and (d / "selective" / "seq.json").exists()
+
+
+def test_temp_recovery_uses_other_seed(tmp_path, monkeypatch):
+    MADE.clear()
+    run_script(monkeypatch, tmp_path / "batch", SmartLLM(), "--methods", "selective",
+               "--temp-cells", "wrong_fact@0", "--temp-seeds", "1")
+    temps = [kw for kw in MADE if kw.get("temperature") == 0.7]
+    assert [kw["seed"] for kw in temps] == [1, 1, 101, 101]
+
+
+def test_temp_cells_resume_skips_finished(tmp_path, monkeypatch):
+    out = tmp_path / "batch"
+    extra = ("--methods", "selective", "--temp-cells", "wrong_fact@0", "--temp-seeds", "1")
+    llm = SmartLLM()
+    first = run_script(monkeypatch, out, llm, *extra)
+    before = llm.n
+    second = run_script(monkeypatch, out, llm, *extra)
+    assert len(second) == len(first) and llm.n == before
+
+
+def test_no_temp_cells_by_default(tmp_path, monkeypatch):
+    rows = run_script(monkeypatch, tmp_path / "batch", SmartLLM(), "--methods", "selective", "--temp-seeds", "1")
+    assert not temp_cell_rows(rows)

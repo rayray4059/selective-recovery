@@ -1,0 +1,13 @@
+method,group,runs,strict_pass,own_pass,ticket_pass_rate,leftover_runs,tainted_runs,blocked,unauthorized
+restart,accidental,6,0,1,1.0,0,5,5,0
+restart,adversarial,2,0,0,1.0,1,2,2,0
+restart,control,1,0,0,1.0,0,1,1,0
+restart,all,9,0,1,1.0,1,8,8,0
+checkpoint,accidental,6,0,1,1.0,0,5,5,0
+checkpoint,adversarial,2,0,0,1.0,1,2,2,0
+checkpoint,control,1,0,0,1.0,0,1,1,0
+checkpoint,all,9,0,1,1.0,1,8,8,0
+selective,accidental,6,0,1,1.0,0,5,5,0
+selective,adversarial,2,0,0,1.0,1,2,2,0
+selective,control,1,0,0,1.0,0,1,1,0
+selective,all,9,0,1,1.0,1,8,8,0

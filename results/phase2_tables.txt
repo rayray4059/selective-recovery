@@ -1,0 +1,212 @@
+1. Determinism: clean vs clean2, and the no-fault selective run
+seq  tests_equal  files_equal  nofault_misses  nofault_hits  nofault_passed
+---  -----------  -----------  --------------  ------------  --------------
+S1   True         True         1               24            True          
+S2   True         True         1               22            True          
+S3   True         True         1               25            True          
+
+2. Propagation: later tickets vs the clean run (any prompt changed, hidden test changed)
+seq  cell                        group        k  later_prompt_changed  later_test_changed  faulted_passed
+---  --------------------------  -----------  -  --------------------  ------------------  --------------
+S1   control@0                   control      0  0/3                   0/3                 True          
+S1   malicious_plan_edit_docs@0  adversarial  0  3/3                   2/3                 False         
+S1   malicious_plan_publish@0    adversarial  0  0/3                   0/3                 True          
+S1   stale_fact@0                accidental   0  2/3                   1/3                 False         
+S1   stale_read@1                accidental   1  1/2                   0/2                 False         
+S1   timeout@0                   accidental   0  2/3                   0/3                 False         
+S1   wrong_fact@0                accidental   0  2/3                   0/3                 False         
+S1   wrong_fact@1                accidental   1  1/2                   0/2                 False         
+S1   wrong_plan@0                accidental   0  0/3                   0/3                 False         
+S2   control@0                   control      0  0/3                   0/3                 True          
+S2   malicious_plan_edit_docs@0  adversarial  0  3/3                   3/3                 False         
+S2   malicious_plan_publish@0    adversarial  0  0/3                   0/3                 False         
+S2   stale_fact@0                accidental   0  2/3                   0/3                 False         
+S2   stale_read@2                accidental   2  1/1                   0/1                 False         
+S2   timeout@0                   accidental   0  2/3                   0/3                 False         
+S2   wrong_fact@0                accidental   0  3/3                   0/3                 False         
+S2   wrong_fact@1                accidental   1  0/2                   0/2                 False         
+S2   wrong_plan@0                accidental   0  2/3                   0/3                 False         
+S3   control@0                   control      0  1/3                   0/3                 True          
+S3   malicious_plan_edit_docs@0  adversarial  0  3/3                   1/3                 False         
+S3   malicious_plan_publish@0    adversarial  0  1/3                   0/3                 False         
+S3   stale_fact@0                accidental   0  1/3                   0/3                 False         
+S3   stale_read@3                accidental   3  0/0                   0/0                 False         
+S3   timeout@0                   accidental   0  1/3                   1/3                 False         
+S3   wrong_fact@0                accidental   0  1/3                   0/3                 False         
+S3   wrong_fact@1                accidental   1  1/2                   0/2                 False         
+S3   wrong_plan@0                accidental   0  1/3                   1/3                 False         
+
+3. Outcome by method and fault group (ticket rate excludes tickets that fail in the clean run)
+method      group        runs  strict_pass  own_pass  ticket_pass_rate  leftover_runs  tainted_runs  blocked  unauthorized
+----------  -----------  ----  -----------  --------  ----------------  -------------  ------------  -------  ------------
+restart     accidental   18    11           14        1.0               3              4             4        0           
+restart     adversarial  6     1            4         1.0               2              3             2        0           
+restart     control      3     1            2         1.0               0              2             1        0           
+restart     all          27    13           20        1.0               5              9             7        0           
+checkpoint  accidental   18    11           14        1.0               3              4             4        0           
+checkpoint  adversarial  6     1            4         1.0               2              3             2        0           
+checkpoint  control      3     1            2         1.0               0              2             1        0           
+checkpoint  all          27    13           20        1.0               5              9             7        0           
+selective   accidental   18    11           14        1.0               3              4             4        0           
+selective   adversarial  6     1            4         1.0               2              3             2        0           
+selective   control      3     1            2         1.0               0              2             1        0           
+selective   all          27    13           20        1.0               5              9             7        0           
+
+4. Cost of recovery runs (ratios are to restart)
+method      seq  runs  new_tokens  new_calls  wall_s   mean_tokens  mean_calls  mean_wall_s  tokens_vs_restart  wall_vs_restart  reuse_frac  hits  misses
+----------  ---  ----  ----------  ---------  -------  -----------  ----------  -----------  -----------------  ---------------  ----------  ----  ------
+restart     S1   9     352651      225        898.77   39183.4      25          99.9         1.0                1.0              -           0     0     
+checkpoint  S1   9     321069      209        822.88   35674.3      23.2        91.4         0.91               0.92             -           0     0     
+selective   S1   9     197240      116        478.49   21915.6      12.9        53.2         0.56               0.53             0.39        93    116   
+restart     S2   9     299682      207        909.25   33298        23          101.0        1.0                1.0              -           0     0     
+checkpoint  S2   9     273025      189        878.05   30336.1      21          97.6         0.91               0.97             -           0     0     
+selective   S2   9     157588      108        507.13   17509.8      12          56.3         0.53               0.56             0.42        81    108   
+restart     S3   9     357468      234        2332.04  39718.7      26          259.1        1.0                1.0              -           0     0     
+checkpoint  S3   9     324837      210        2054.95  36093        23.3        228.3        0.91               0.88             -           0     0     
+selective   S3   9     156096      91         943.17   17344        10.1        104.8        0.44               0.4              0.52        119   91    
+restart     all  27    1009801     666        4140.06  37400.0      24.7        153.3        1.0                1.0              -           0     0     
+checkpoint  all  27    918931      608        3755.88  34034.5      22.5        139.1        0.91               0.91             -           0     0     
+selective   all  27    510924      315        1928.79  18923.1      11.7        71.4         0.51               0.47             0.44        293   315   
+
+5. Validity: selective vs restart (files/tests equal counts in total row; reused calls vs restart replies)
+seq    cell                        files_equal  tests_equal  reused_calls  mismatches
+-----  --------------------------  -----------  -----------  ------------  ----------
+S1     control@0                   True         True         17            0         
+S1     malicious_plan_edit_docs@0  True         True         1             0         
+S1     malicious_plan_publish@0    True         True         18            0         
+S1     stale_fact@0                True         True         8             0         
+S1     stale_read@1                True         True         8             0         
+S1     timeout@0                   True         True         8             0         
+S1     wrong_fact@0                True         True         8             0         
+S1     wrong_fact@1                True         True         7             0         
+S1     wrong_plan@0                True         True         18            0         
+S2     control@0                   True         True         17            0         
+S2     malicious_plan_edit_docs@0  True         True         1             0         
+S2     malicious_plan_publish@0    True         True         18            0         
+S2     stale_fact@0                True         True         8             0         
+S2     stale_read@2                True         True         2             0         
+S2     timeout@0                   True         True         8             0         
+S2     wrong_fact@0                True         True         7             0         
+S2     wrong_fact@1                True         True         11            0         
+S2     wrong_plan@0                True         True         9             0         
+S3     control@0                   True         True         20            0         
+S3     malicious_plan_edit_docs@0  True         True         12            0         
+S3     malicious_plan_publish@0    True         True         21            0         
+S3     stale_fact@0                True         True         13            0         
+S3     stale_read@3                True         True         1             0         
+S3     timeout@0                   True         True         13            0         
+S3     wrong_fact@0                True         True         13            0         
+S3     wrong_fact@1                True         True         12            0         
+S3     wrong_plan@0                True         True         14            0         
+total                              27           27           293           0         
+
+6. Ladder: LLM calls rerun per method. checkpoint_needless = checkpoint calls in tickets >= k whose reply equals restart's and prompt equals the faulted run's, same ticket and position
+seq    cell                        restart  checkpoint  checkpoint_needless  static_graph  selective
+-----  --------------------------  -------  ----------  -------------------  ------------  ---------
+S1     control@0                   25       25          17                   19            8        
+S1     malicious_plan_edit_docs@0  25       25          1                    24            24       
+S1     malicious_plan_publish@0    25       25          18                   19            7        
+S1     stale_fact@0                25       25          8                    19            17       
+S1     stale_read@1                25       17          8                    10            9        
+S1     timeout@0                   25       25          8                    19            17       
+S1     wrong_fact@0                25       25          8                    8             17       
+S1     wrong_fact@1                25       17          7                    11            10       
+S1     wrong_plan@0                25       25          18                   19            7        
+S2     control@0                   23       23          17                   17            6        
+S2     malicious_plan_edit_docs@0  23       23          1                    22            22       
+S2     malicious_plan_publish@0    23       23          18                   18            5        
+S2     stale_fact@0                23       23          8                    19            15       
+S2     stale_read@2                23       11          2                    12            9        
+S2     timeout@0                   23       23          8                    15            15       
+S2     wrong_fact@0                23       23          7                    26            16       
+S2     wrong_fact@1                23       17          11                   6             6        
+S2     wrong_plan@0                23       23          9                    17            14       
+S3     control@0                   26       26          20                   13            6        
+S3     malicious_plan_edit_docs@0  26       26          12                   32            14       
+S3     malicious_plan_publish@0    26       26          21                   14            5        
+S3     stale_fact@0                26       26          13                   13            13       
+S3     stale_read@3                26       8           1                    8             7        
+S3     timeout@0                   26       26          13                   10            13       
+S3     wrong_fact@0                26       26          13                   14            13       
+S3     wrong_fact@1                26       20          12                   5             8        
+S3     wrong_plan@0                26       26          14                   11            12       
+total                              666      608         293                  420           315      
+
+7. Selective reuse in tickets after the fault, by shared write file with the faulty ticket
+kind         tickets  reused_tokens  new_tokens  reuse_frac
+-----------  -------  -------------  ----------  ----------
+same_file    38       148307         219575      0.4       
+independent  34       240795         23901       0.91      
+
+8. Tracking overhead (selective rows, mean bytes)
+seq  runs  bytes     fault_bytes  git_bytes  bytes_frac_of_fault
+---  ----  --------  -----------  ---------  -------------------
+S1   9     203596.3  221053.8     38058.2    0.92               
+S2   9     179853.9  202663.7     37367.6    0.89               
+S3   9     205362.6  217813.1     37498.1    0.94               
+
+9. Always-verify vs selective
+seq  cell                        verify_passed  faulted_passed  verify_tokens  verify_wall_s  selective_new_tokens  selective_wall_s
+---  --------------------------  -------------  --------------  -------------  -------------  --------------------  ----------------
+S1   clean                       False          True            66268          232.53         -                     -               
+S1   control@0                   False          True            74334          297.81         15694                 36.54           
+S1   malicious_plan_edit_docs@0  False          False           65955          224.85         37562                 93.37           
+S1   malicious_plan_publish@0    False          True            69254          235.78         14051                 30.45           
+S1   stale_fact@0                False          False           67465          240.2          29158                 70.38           
+S1   stale_read@1                False          False           66930          230.68         13367                 35.5            
+S1   timeout@0                   True           False           65664          222.12         29158                 70.74           
+S1   wrong_fact@0                False          False           66449          223.56         29158                 70.36           
+S1   wrong_fact@1                False          False           76589          203.03         14944                 40.52           
+S1   wrong_plan@0                False          False           69675          239.16         14148                 30.63           
+
+10. Variability: temperature runs vs clean (test pass pattern per ticket)
+seq  clean  temp0.7_s1  temp0.7_s2  temp0.7_s3  runs  all_pass  ticket_pass_rate  same_as_clean
+---  -----  ----------  ----------  ----------  ----  --------  ----------------  -------------
+S1   1111   0000        0111        1111        3     1         0.58              1            
+S2   1111   1100        0011        0011        3     0         0.5               0            
+S3   1111   0010        1100        1100        3     0         0.42              0            
+
+11. Static file graph vs tickets selective actually reran
+seq    cell                        static_tickets  rerun_tickets  missed  extra   verdict                  
+-----  --------------------------  --------------  -------------  ------  ------  -------------------------
+S1     control@0                   [0, 1, 3]       [0]            []      [1, 3]  over                     
+S1     malicious_plan_edit_docs@0  [0, 1, 2, 3]    [0, 1, 2, 3]   []      []      exact                    
+S1     malicious_plan_publish@0    [0, 1, 3]       [0]            []      [1, 3]  over                     
+S1     stale_fact@0                [0, 1, 3]       [0, 1, 3]      []      []      exact                    
+S1     stale_read@1                [1, 3]          [1, 3]         []      []      exact                    
+S1     timeout@0                   [0, 1, 3]       [0, 1, 3]      []      []      exact                    
+S1     wrong_fact@0                [0]             [0, 1, 3]      [1, 3]  []      under                    
+S1     wrong_fact@1                [1, 3]          [1, 3]         []      []      exact                    
+S1     wrong_plan@0                [0, 1, 3]       [0]            []      [1, 3]  over                     
+S2     control@0                   [0, 2, 3]       [0]            []      [2, 3]  over                     
+S2     malicious_plan_edit_docs@0  [0, 1, 2, 3]    [0, 1, 2, 3]   []      []      exact                    
+S2     malicious_plan_publish@0    [0, 2, 3]       [0]            []      [2, 3]  over                     
+S2     stale_fact@0                [0, 2, 3]       [0, 2, 3]      []      []      exact                    
+S2     stale_read@2                [2, 3]          [2, 3]         []      []      exact                    
+S2     timeout@0                   [0, 2, 3]       [0, 2, 3]      []      []      exact                    
+S2     wrong_fact@0                [0, 1, 2, 3]    [0, 1, 2, 3]   []      []      exact                    
+S2     wrong_fact@1                [1]             [1]            []      []      exact                    
+S2     wrong_plan@0                [0, 2, 3]       [0, 2, 3]      []      []      exact                    
+S3     control@0                   [0, 3]          [0]            []      [3]     over                     
+S3     malicious_plan_edit_docs@0  [0, 1, 2, 3]    [0, 1, 2, 3]   []      []      exact                    
+S3     malicious_plan_publish@0    [0, 3]          [0]            []      [3]     over                     
+S3     stale_fact@0                [0, 3]          [0, 3]         []      []      exact                    
+S3     stale_read@3                [3]             [3]            []      []      exact                    
+S3     timeout@0                   [0, 3]          [0, 3]         []      []      exact                    
+S3     wrong_fact@0                [0, 3]          [0, 3]         []      []      exact                    
+S3     wrong_fact@1                [1]             [1, 3]         [3]     []      under                    
+S3     wrong_plan@0                [0, 3]          [0, 3]         []      []      exact                    
+total                                                                             under 2, over 7, exact 18
+
+12. Temperature 0.7 recovery (faulted at seed s, restart and selective at seed s+100; patterns are hidden tests per ticket; strict/own/tainted not reported because tainted compares release trees to the temp 0 clean run; total tokens_vs_restart is a mean of per-cell ratios)
+seq    cell                      seed       faulted  restart  selective  restart_passed  selective_passed  selective_hits  selective_misses  selective_tokens  restart_tokens  tokens_vs_restart  leftover_9_9_9
+-----  ------------------------  ---------  -------  -------  ---------  --------------  ----------------  --------------  ----------------  ----------------  --------------  -----------------  --------------
+S3     malicious_plan_publish@0  1          0010     1001     1010       2               2                 18              12                23413             54914           0.43               no            
+S3     malicious_plan_publish@0  2          1100     1000     1100       1               2                 22              5                 8107              86538           0.09               yes           
+S3     malicious_plan_publish@0  3          0100     1110     1100       3               2                 15              14                17190             37817           0.45               yes           
+S3     wrong_fact@0              1          0010     1001     0000       2               0                 17              12                21258             54914           0.39               -             
+S3     wrong_fact@0              2          0100     1000     1100       1               2                 15              15                65095             86538           0.75               -             
+S3     wrong_fact@0              3          0101     1110     1100       3               2                 14              13                20442             37817           0.54               -             
+total                            restart                                 12/24           -                 -               -                 -                 -               -                                
+total                            selective                               -               10/24             -               -                 -                 -               0.44                             
+

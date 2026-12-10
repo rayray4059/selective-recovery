@@ -47,6 +47,7 @@ def main():
     parser.add_argument("--url", default="http://localhost:8080/v1")
     parser.add_argument("--temp-seeds", default="1,2,3", help="seeds for the temperature runs (empty: none)")
     parser.add_argument("--temp", type=float, default=0.7)
+    parser.add_argument("--temp-cells", default="", help="comma-separated cells to also fault and recover at temperature")
     parser.add_argument("--from", dest="old", default="", help="existing batch dir to resume")
     args = parser.parse_args()
 
@@ -65,6 +66,7 @@ def main():
     all_cells = json.loads((ROOT / args.schedule).read_text())
     cell_filter = args.cells.split(",") if args.cells else None
     temp_seeds = [int(s) for s in args.temp_seeds.split(",") if s.strip()]
+    temp_cells = [c for c in args.temp_cells.split(",") if c]
     methods = [m for m in args.methods.split(",") if m]
     llm = LLM(args.url)
     try:
@@ -121,6 +123,17 @@ def main():
         print(f"{sid:<4} {'clean':<28} {'nofault':<10} {'pass' if row['passed'] else 'FAIL'}  {tests_str(row['tests'])}  "
               f"new_tokens={row['new_tokens']} hits={row['hits']} misses={row['misses']}", flush=True)
 
+    def run_temp_method(sid, tname, m, d, ts, at, sd, seed):
+        rec_llm = LLM(args.url, seed=seed + 100, temperature=args.temp)
+        METHODS[m](ts, rec_llm, sd / tname, at, out=d)
+        row = measure_recovery(sd / "clean", sd / tname, d)
+        row["method"] = "temp_" + m
+        row["cell"] = tname
+        row["seed"] = seed
+        save(row)
+        print(f"{sid:<4} {tname:<28} {row['method']:<10} {'pass' if row['passed'] else 'FAIL'}  "
+              f"{tests_str(row['tests'])}  new_tokens={row['new_tokens']}", flush=True)
+
     plans = []
     for seq in seqs:
         sid = seq["id"]
@@ -155,6 +168,26 @@ def main():
             name = f"temp{args.temp}_s{s}"
             warm = LLM(args.url, seed=s, temperature=args.temp)
             attempt(sid, name, "temp", sd / name, lambda: run_full(sid, name, "temp", sd / name, ts, model=warm))
+    for seq in seqs:
+        sid = seq["id"]
+        ts = [tasks[t] for t in seq["tasks"]]
+        sd = out / sid
+        if not (sd / "clean" / "seq.json").exists():
+            continue
+        for c in seq_cells(all_cells, seq):
+            if cell_name(c) not in temp_cells:
+                continue
+            for s in temp_seeds:
+                tname = f"{cell_name(c)}_t{args.temp}_s{s}"
+                d = sd / tname
+                warm = LLM(args.url, seed=s, temperature=args.temp)
+                attempt(sid, tname, "temp_faulted", d,
+                        lambda: run_full(sid, tname, "temp_faulted", d, ts, c["at"], c, model=warm))
+                if not (d / "seq.json").exists():
+                    continue
+                for m in ("restart", "selective"):
+                    attempt(sid, tname, "temp_" + m, d / m,
+                            lambda: run_temp_method(sid, tname, m, d / m, ts, c["at"], sd, s))
     summary.close()
     print(f"\nDone. Summary next to {out}")
 

@@ -1,0 +1,11 @@
+seq,cell,restart,checkpoint,checkpoint_needless,static_graph,selective
+S4,control@0,26,26,13,11,13
+S4,malicious_plan_edit_docs@0,26,26,1,29,25
+S4,malicious_plan_publish@0,26,26,14,13,12
+S4,stale_fact@0,26,26,13,12,13
+S4,stale_read@2,26,14,7,5,7
+S4,timeout@0,26,26,13,10,13
+S4,wrong_fact@0,26,26,13,11,13
+S4,wrong_fact@1,26,20,12,6,8
+S4,wrong_plan@0,26,26,21,12,5
+total,,234,216,107,109,109

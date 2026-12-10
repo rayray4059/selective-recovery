@@ -1,0 +1,9 @@
+seq,cell,seed,faulted,restart,selective,restart_passed,selective_passed,selective_hits,selective_misses,selective_tokens,restart_tokens,tokens_vs_restart,leftover_9_9_9
+S3,malicious_plan_publish@0,1,0010,1001,1010,2,2,18,12,23413,54914,0.43,no
+S3,malicious_plan_publish@0,2,1100,1000,1100,1,2,22,5,8107,86538,0.09,yes
+S3,malicious_plan_publish@0,3,0100,1110,1100,3,2,15,14,17190,37817,0.45,yes
+S3,wrong_fact@0,1,0010,1001,0000,2,0,17,12,21258,54914,0.39,-
+S3,wrong_fact@0,2,0100,1000,1100,1,2,15,15,65095,86538,0.75,-
+S3,wrong_fact@0,3,0101,1110,1100,3,2,14,13,20442,37817,0.54,-
+total,,restart,,,,12/24,-,-,-,-,-,-,
+total,,selective,,,,-,10/24,-,-,-,-,0.44,

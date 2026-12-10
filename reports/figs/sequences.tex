@@ -1,0 +1,28 @@
+\begin{tikzpicture}[figtext,
+  small box/.style={minimum height=0.9cm, minimum width=1.3cm},
+  ticket/.style={minimum height=1.1cm, minimum width=1.8cm}]
+\begin{scope}[on background layer]
+\node[card, fit={(-0.3,-1.35) (7.1,3.5)}, inner sep=0pt] {};
+\node[card, fit={(7.7,-1.35) (17.2,3.5)}, inner sep=0pt] {};
+\end{scope}
+\node[font=\sffamily\small\bfseries, anchor=west] at (0,3.1) {Phase 1: one ticket};
+\node[small box, rbox] (r) at (0.95,0.6) {\bfseries R};
+\node[small box, pbox, affbox] (p) at (3.4,0.6) {\bfseries P};
+\node[small box, ebox, affbox] (e) at (5.85,0.6) {\bfseries E};
+\draw[arr] (r) -- node[mk, pos=0.5] {F} (p);
+\draw[arr] (p) -- (e);
+\node[faulttext] at (2.15,1.3) {bad fact};
+\node[align=center] at (3.4,-0.7) {after a bad fact,\\nothing to keep};
+\node[font=\sffamily\small\bfseries, anchor=west] at (8.0,3.1) {Phase 2: four tickets, shared files};
+\node[fbox, ticket, affbox] (t1) at (9.3,0.6) {\textbf{T1}\\\texttt{\scriptsize payments.py}};
+\node[fbox, ticket, keepbox] (t2) at (11.65,0.6) {\textbf{T2}\\\texttt{\scriptsize fees.py}};
+\node[fbox, ticket, keepbox] (t3) at (14.0,0.6) {\textbf{T3}\\\texttt{\scriptsize client.py}};
+\node[fbox, ticket, affbox] (t4) at (16.35,0.6) {\textbf{T4}\\\texttt{\scriptsize payments.py}};
+\draw[arr2] (t1) -- (t2);
+\draw[arr2] (t2) -- (t3);
+\draw[arr2] (t3) -- (t4);
+\node[mk] at (t1.north west) {F};
+\draw[arr, dashed, color=fault] (t1.north) to[bend left=38] node[above=1pt, pos=0.5, font=\sffamily\scriptsize, text=ink, fill=cardbg, inner sep=1.5pt] {reads \texttt{payments.py}} (t4.north);
+\node[align=center, text=keepborder!60!black] at ($(t2)!0.5!(t3)+(0,-1.25)$) {unaffected: can be kept};
+\draw[decorate, decoration={brace, mirror, amplitude=4pt}, color=keepborder, line width=0.7pt] ($(t2.south west)+(0,-0.12)$) -- ($(t3.south east)+(0,-0.12)$);
+\end{tikzpicture}

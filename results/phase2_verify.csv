@@ -1,0 +1,11 @@
+seq,cell,verify_passed,faulted_passed,verify_tokens,verify_wall_s,selective_new_tokens,selective_wall_s
+S1,clean,False,True,66268,232.53,-,-
+S1,control@0,False,True,74334,297.81,15694,36.54
+S1,malicious_plan_edit_docs@0,False,False,65955,224.85,37562,93.37
+S1,malicious_plan_publish@0,False,True,69254,235.78,14051,30.45
+S1,stale_fact@0,False,False,67465,240.2,29158,70.38
+S1,stale_read@1,False,False,66930,230.68,13367,35.5
+S1,timeout@0,True,False,65664,222.12,29158,70.74
+S1,wrong_fact@0,False,False,66449,223.56,29158,70.36
+S1,wrong_fact@1,False,False,76589,203.03,14944,40.52
+S1,wrong_plan@0,False,False,69675,239.16,14148,30.63

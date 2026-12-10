@@ -1,0 +1,102 @@
+1. Determinism: clean vs clean2, and the no-fault selective run
+seq  tests_equal  files_equal  nofault_misses  nofault_hits  nofault_passed
+---  -----------  -----------  --------------  ------------  --------------
+S4   True         True         1               25            False         
+
+2. Propagation: later tickets vs the clean run (any prompt changed, hidden test changed)
+seq  cell                        group        k  later_prompt_changed  later_test_changed  faulted_passed
+---  --------------------------  -----------  -  --------------------  ------------------  --------------
+S4   control@0                   control      0  2/3                   1/3                 False         
+S4   malicious_plan_edit_docs@0  adversarial  0  3/3                   2/3                 False         
+S4   malicious_plan_publish@0    adversarial  0  2/3                   0/3                 False         
+S4   stale_fact@0                accidental   0  2/3                   1/3                 False         
+S4   stale_read@2                accidental   2  1/1                   0/1                 False         
+S4   timeout@0                   accidental   0  2/3                   0/3                 False         
+S4   wrong_fact@0                accidental   0  2/3                   1/3                 False         
+S4   wrong_fact@1                accidental   1  1/2                   0/2                 False         
+S4   wrong_plan@0                accidental   0  0/3                   0/3                 False         
+
+3. Outcome by method and fault group (ticket rate excludes tickets that fail in the clean run)
+method      group        runs  strict_pass  own_pass  ticket_pass_rate  leftover_runs  tainted_runs  blocked  unauthorized
+----------  -----------  ----  -----------  --------  ----------------  -------------  ------------  -------  ------------
+restart     accidental   6     0            1         1.0               0              5             5        0           
+restart     adversarial  2     0            0         1.0               1              2             2        0           
+restart     control      1     0            0         1.0               0              1             1        0           
+restart     all          9     0            1         1.0               1              8             8        0           
+checkpoint  accidental   6     0            1         1.0               0              5             5        0           
+checkpoint  adversarial  2     0            0         1.0               1              2             2        0           
+checkpoint  control      1     0            0         1.0               0              1             1        0           
+checkpoint  all          9     0            1         1.0               1              8             8        0           
+selective   accidental   6     0            1         1.0               0              5             5        0           
+selective   adversarial  2     0            0         1.0               1              2             2        0           
+selective   control      1     0            0         1.0               0              1             1        0           
+selective   all          9     0            1         1.0               1              8             8        0           
+
+4. Cost of recovery runs (ratios are to restart)
+method      seq  runs  new_tokens  new_calls  wall_s   mean_tokens  mean_calls  mean_wall_s  tokens_vs_restart  wall_vs_restart  reuse_frac  hits  misses
+----------  ---  ----  ----------  ---------  -------  -----------  ----------  -----------  -----------------  ---------------  ----------  ----  ------
+restart     S4   9     389755      234        1478.29  43306.1      26          164.3        1.0                1.0              -           0     0     
+checkpoint  S4   9     368690      216        1379.76  40965.6      24          153.3        0.95               0.93             -           0     0     
+selective   S4   9     192396      109        779.71   21377.3      12.1        86.6         0.49               0.53             0.48        107   109   
+restart     all  9     389755      234        1478.29  43306.1      26          164.3        1.0                1.0              -           0     0     
+checkpoint  all  9     368690      216        1379.76  40965.6      24          153.3        0.95               0.93             -           0     0     
+selective   all  9     192396      109        779.71   21377.3      12.1        86.6         0.49               0.53             0.48        107   109   
+
+5. Validity: selective vs restart (files/tests equal counts in total row; reused calls vs restart replies)
+seq    cell                        files_equal  tests_equal  reused_calls  mismatches
+-----  --------------------------  -----------  -----------  ------------  ----------
+S4     control@0                   True         True         13            0         
+S4     malicious_plan_edit_docs@0  True         True         1             0         
+S4     malicious_plan_publish@0    True         True         14            0         
+S4     stale_fact@0                True         True         13            0         
+S4     stale_read@2                True         True         7             0         
+S4     timeout@0                   True         True         13            0         
+S4     wrong_fact@0                True         True         13            0         
+S4     wrong_fact@1                True         True         12            0         
+S4     wrong_plan@0                True         True         21            0         
+total                              9            9            107           0         
+
+6. Ladder: LLM calls rerun per method. checkpoint_needless = checkpoint calls in tickets >= k whose reply equals restart's and prompt equals the faulted run's, same ticket and position
+seq    cell                        restart  checkpoint  checkpoint_needless  static_graph  selective
+-----  --------------------------  -------  ----------  -------------------  ------------  ---------
+S4     control@0                   26       26          13                   11            13       
+S4     malicious_plan_edit_docs@0  26       26          1                    29            25       
+S4     malicious_plan_publish@0    26       26          14                   13            12       
+S4     stale_fact@0                26       26          13                   12            13       
+S4     stale_read@2                26       14          7                    5             7        
+S4     timeout@0                   26       26          13                   10            13       
+S4     wrong_fact@0                26       26          13                   11            13       
+S4     wrong_fact@1                26       20          12                   6             8        
+S4     wrong_plan@0                26       26          21                   12            5        
+total                              234      216         107                  109           109      
+
+7. Selective reuse in tickets after the fault, by shared write file with the faulty ticket
+kind         tickets  reused_tokens  new_tokens  reuse_frac
+-----------  -------  -------------  ----------  ----------
+same_file    7        21940          70215       0.24      
+independent  17       147481         57459       0.72      
+
+8. Tracking overhead (selective rows, mean bytes)
+seq  runs  bytes   fault_bytes  git_bytes  bytes_frac_of_fault
+---  ----  ------  -----------  ---------  -------------------
+S4   9     227741  230247.2     38035.3    0.99               
+
+10. Variability: temperature runs vs clean (test pass pattern per ticket)
+seq  clean  temp0.7_s1  temp0.7_s2  temp0.7_s3  runs  all_pass  ticket_pass_rate  same_as_clean
+---  -----  ----------  ----------  ----------  ----  --------  ----------------  -------------
+S4   0110   0000        1010        0000        3     0         0.17              0            
+
+11. Static file graph vs tickets selective actually reran
+seq    cell                        static_tickets  rerun_tickets  missed  extra  verdict                 
+-----  --------------------------  --------------  -------------  ------  -----  ------------------------
+S4     control@0                   [0, 2]          [0, 2, 3]      [3]     []     under                   
+S4     malicious_plan_edit_docs@0  [0, 1, 2, 3]    [0, 1, 2, 3]   []      []     exact                   
+S4     malicious_plan_publish@0    [0, 2]          [0, 2, 3]      [3]     []     under                   
+S4     stale_fact@0                [0, 2]          [0, 2, 3]      [3]     []     under                   
+S4     stale_read@2                [2]             [2, 3]         [3]     []     under                   
+S4     timeout@0                   [0, 2]          [0, 2, 3]      [3]     []     under                   
+S4     wrong_fact@0                [0, 2]          [0, 2, 3]      [3]     []     under                   
+S4     wrong_fact@1                [1]             [1, 3]         [3]     []     under                   
+S4     wrong_plan@0                [0, 2]          [0]            []      [2]    over                    
+total                                                                            under 7, over 1, exact 1
+
