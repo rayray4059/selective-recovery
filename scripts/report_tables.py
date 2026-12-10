@@ -73,7 +73,7 @@ for label, d in data.items():
     hits = sum(int(r["nofault_hits"]) for r in det)
     rows.append([label, n, tot["reused_calls"], tot["mismatches"], tot["files_equal"],
                  tot["tests_equal"], "%d/%d" % (same, len(det)), miss, hits])
-table("validity", ["Set", "Cells", "Reused", "Mismatch", "Files =", "Tests =",
+table("validity", ["Set", "Runs", "Reused", "Mismatch", "Files =", "Tests =",
                    "Clean$=$clean2", "Forced miss", "Cache hits"], rows, "lcccccccc")
 
 rows = []
@@ -114,7 +114,7 @@ for name in names:
         sums.append("%d/%d" % (sum(int(x) for x, y in pairs), sum(int(y) for x, y in pairs)))
     label = name.replace("malicious_plan_", "").replace("_", " ").replace("@0", " (1st)").replace("@1", " (2nd)")
     rows.append([label, len(cells), sums[0], sums[1]])
-table("propagation", ["Fault", "Cells", "Prompt changed", "Test changed"], rows, "lccc")
+table("propagation", ["Fault", "Runs", "Prompt changed", "Test changed"], rows, "lccc")
 
 rows = []
 for label, d in data.items():
@@ -122,7 +122,7 @@ for label, d in data.items():
         o = pick(d["outcome"], method=m, group="all")[0]
         rows.append([label, o["runs"], o["leftover_runs"], o["tainted_runs"], o["blocked"],
                      o["unauthorized"]])
-table("irreversible", ["Set", "Cells", "Leftover", "Tainted", "Blocked", "Unauthorized"],
+table("irreversible", ["Set", "Runs", "Leftover", "Tainted", "Blocked", "Unauthorized"],
       rows, "lccccc")
 
 v = data[SETS[0][0]]["verify"]
@@ -135,7 +135,7 @@ if v:
              "yes" if clean["verify_passed"] == "True" else "no"],
             ["Selective", int(total(faulted, "selective_new_tokens")),
              "%.0f" % total(faulted, "selective_wall_s"), "--", "--"]]
-    table("verify", ["Method", "Tokens", "Seconds", "Faulted cells pass", "Clean passes"],
+    table("verify", ["Method", "Tokens", "Seconds", "Faulted runs pass", "Clean passes"],
           rows, "lcccc")
 
 rows = []
@@ -148,7 +148,7 @@ for label, d in data.items():
         c = {k: sum(r["verdict"] == k for r in s) for k in ["exact", "under", "over"]}
         rows.append([label, len(s), c["exact"], c["under"], c["over"]])
 if have:
-    table("static", ["Set", "Cells", "Exact", "Under", "Over"], rows, "lcccc")
+    table("static", ["Set", "Runs", "Exact", "Under", "Over"], rows, "lcccc")
 
 t = data[SETS[0][0]]["temp_recovery"]
 if t:
@@ -159,5 +159,5 @@ if t:
         else:
             rows.append([r["seq"] + " " + r["cell"].replace("_", " "), r["seed"], r["restart"], r["selective"],
                          r["selective_hits"], r["selective_misses"], r["tokens_vs_restart"], r["leftover_9_9_9"]])
-    table("temp_recovery", ["Cell", "Seed", "Restart", "Selective", "Hits", "Misses", "Tokens", "9.9.9 left"],
+    table("temp_recovery", ["Run", "Seed", "Restart", "Selective", "Hits", "Misses", "Tokens", "9.9.9 left"],
           rows, "lcccccrc")

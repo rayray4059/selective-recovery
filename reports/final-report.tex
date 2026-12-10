@@ -1,13 +1,17 @@
+% Course format: 4 to 6 pages, 10-point type on 12-point leading, two columns,
+% Times, text block 7in x 9in, numbered pages.
 \PassOptionsToPackage{table}{xcolor}
-\documentclass[sigconf,nonacm]{acmart}
-\settopmatter{printacmref=false, printccs=false, printfolios=true}
-\renewcommand\footnotetextcopyrightpermission[1]{}
-\pagestyle{plain}
+\documentclass[10pt,twocolumn,letterpaper]{article}
+\usepackage[T1]{fontenc}
+\usepackage{mathptmx}
+\usepackage[scaled=0.9]{helvet}
+\usepackage[letterpaper,textwidth=7in,textheight=9in,top=1in,columnsep=0.33in,footskip=0.45in]{geometry}
+\usepackage[font=small,labelfont=bf,skip=5pt]{caption}
 \usepackage{booktabs}
 \usepackage{tabularx}
 \usepackage{colortbl}
-\newcommand{\hd}[1]{{\sffamily\bfseries\small #1}}
-\newcommand{\grp}[2]{\multicolumn{#1}{l}{\cellcolor{cardbg}\textit{\small\textsc{#2}}}}
+\newcommand{\hd}[1]{{\sffamily\bfseries #1}}
+\newcommand{\grp}[2]{\multicolumn{#1}{l}{\cellcolor{cardbg}\textit{#2}}}
 \newcommand{\fb}[2]{\textcolor{fault}{\textsf{\bfseries #1}} #2}
 \usepackage{graphicx}
 \usepackage{xcolor}
@@ -15,6 +19,7 @@
 \usetikzlibrary{arrows.meta,positioning,fit,calc,backgrounds,patterns,decorations.pathreplacing,shapes.geometric,shapes.misc,shapes.symbols,shadows}
 \usepackage{pgfplots}
 \pgfplotsset{compat=1.18}
+\usepackage[hidelinks]{hyperref}
 \definecolor{fault}{HTML}{C0392B}
 \definecolor{faultsoft}{HTML}{F6D5D1}
 \definecolor{research}{HTML}{3B6EA5}
@@ -48,436 +53,228 @@
   arr/.style={-{Stealth[length=2.2mm]}, color=ink, line width=0.7pt},
   arr2/.style={-{Stealth[length=1.8mm]}, color=line, line width=0.6pt},
   mk/.style={circle, fill=fault, draw=white, line width=0.8pt, text=white, inner sep=0pt,
-    font=\sffamily\tiny\bfseries, minimum size=0.46cm},
+    font=\sffamily\scriptsize\bfseries, minimum size=0.46cm},
   card/.style={fill=cardbg, rounded corners=5pt}
 }
-\hypersetup{hidelinks}
 \setlength{\emergencystretch}{2em}
 
-\title{Selective Recovery in a Multi-Agent Coding Workflow}
-\subtitle{CSE 291A Fall 2026, Option 5. Final Report}
-\author{Jackie Wang}
-\affiliation{\institution{UC San Diego}\city{La Jolla}\state{CA}\country{USA}}
-\author{Ray Williams}
-\affiliation{\institution{UC San Diego}\city{La Jolla}\state{CA}\country{USA}}
+% compact headings and floats
+\makeatletter
+\renewcommand\section{\@startsection{section}{1}{\z@}{-1.7ex \@plus -.6ex \@minus -.2ex}{0.9ex \@plus .2ex}{\normalfont\large\bfseries}}
+\renewcommand\subsection{\@startsection{subsection}{2}{\z@}{-1.3ex \@plus -.4ex \@minus -.2ex}{0.6ex \@plus .2ex}{\normalfont\normalsize\bfseries}}
+\renewcommand\paragraph{\@startsection{paragraph}{4}{\z@}{0.7ex \@plus .3ex \@minus .2ex}{-0.6em}{\normalfont\normalsize\bfseries}}
+\makeatother
+\setlength{\textfloatsep}{10pt plus 2pt minus 2pt}
+\setlength{\dbltextfloatsep}{10pt plus 2pt minus 2pt}
+\setlength{\floatsep}{8pt plus 2pt minus 2pt}
+\renewcommand{\topfraction}{0.9}
+\renewcommand{\dbltopfraction}{0.9}
+\renewcommand{\bottomfraction}{0.5}
+\renewcommand{\textfraction}{0.1}
+\renewcommand{\floatpagefraction}{0.85}
+\renewcommand{\dblfloatpagefraction}{0.85}
+
+\title{\vspace{-0.8cm}{\LARGE\bfseries Selective Recovery in a Multi-Agent Coding Workflow}\\[5pt]
+{\large CSE 291A Fall 2026, Option 5: Final Report}}
+\author{{\large Jackie Wang \qquad\quad Ray Williams}\\[2pt] UC San Diego}
+\date{\vspace{-1.6em}}
 
 \begin{document}
+\maketitle
 
 \begin{abstract}
-When several agents work one after another, a mistake made by an early agent can reach every agent after it, and recovering usually means restarting everything or checking every output, both of which are slow and costly. This project asks whether tracking the dependencies between agent results can support efficient recovery while keeping execution correct and safe. In Phase 1 we built a researcher, planner and executor that complete coding tickets on a small Python library, and found that 38 of 42 faulted runs ended with wrong code, code that would not import, or an executed attack. In Phase 2 we run four tickets in a row on one shared codebase, and recover by rolling files back to the start of the faulty ticket and rerunning the later tickets through a cache of the faulted run's model calls, where a call whose prompt is identical gets its saved reply. We compare this with full restart, checkpoint restart, an offline file-level dependency graph and always-verify on three development sequences and one held-out sequence, 36 faulted runs in all. Selective recovery produced the same final files and test results as full restart in all 36 runs, with no mismatch among 400 reused replies, and used about half of restart's new tokens and time (0.51 and 0.47 on the development sequences, 0.49 and 0.53 on the held-out one). Checkpoint restart alone saved less than 10\%. The file graph rerun the right tickets in 19 of 36 cases. No method could withdraw a release the faulted run had already published. On the held-out sequence no run passes the strict check, because its clean run already fails two tickets and 1.5.0 was published from fault-changed code in 8 of 9 runs. Reuse was shown only at temperature 0 on one server and one small model; at temperature 0.7 it is no longer exact, and three seeds could not separate it from restart.
+When several agents work one after another, a mistake made by an early agent does not stay with that agent, because every agent after it builds on the mistake. Recovering usually means restarting the whole workflow or checking every output, and both are expensive. We ask whether tracking the dependencies between agent results can help a workflow recover efficiently while keeping task execution correct and safe. Our workflow is a researcher, a planner and an executor that complete four coding tickets in a row on one shared Python codebase. To recover from a fault, we roll the files back to the start of the faulty ticket and rerun that ticket and the later ones, but we keep the model calls of the faulted run and reuse a saved reply whenever the prompt is exactly the same. Only the faulty stage is always recomputed. On 36 faulted runs, 9 of them on a held-out sequence, this ended with the same files and test results as full restart for about half of the new tokens and time, and none of the 400 reused replies differed from the reply restart computed. Checkpoints alone saved less than 10\%, and a file-level dependency graph picked the right tickets to rerun in 19 of 36 runs. No method could withdraw a release that the faulted run had already published. We showed exact reuse only at temperature 0 on one machine and one small model, and at temperature 0.7 it is no longer exact.
 
-Code and data: \url{https://github.com/rayray4059/selective-recovery}
+\smallskip\noindent Code and data:\\ {\small\url{https://github.com/rayray4059/selective-recovery}}
 \end{abstract}
-
-\maketitle
 
 \section{Introduction}
 
-When several agents work one after another, a mistake made early on is passed along to every
-agent that uses it. In Phase 1 we built a researcher, planner and executor that complete coding
-tickets on a small Python library, and injected faults between them. Almost every fault caused
-harm: 38 of 42 faulted runs on tickets the workflow could otherwise solve ended with wrong code,
-code that would not import, or an executed attack (Figure~\ref{fig:phase1}). Full restart fixed the code every time but
-repeated all of the work and could not withdraw releases that had already been published, and
-always-verify stopped every attack but rejected a lot of correct work and about doubled the cost.
+When several agents work one after another, a mistake made early on does not stay where it was made. Each agent builds on what the previous one handed over, so one wrong fact can end up in the plan and then in the code. We saw how serious this is in Phase 1, where we built a researcher, a planner and an executor that complete coding tickets on a small Python library and injected faults between them. On the tickets the workflow could otherwise solve, 38 of 42 faulted runs ended with wrong code, code that would not import, or an executed attack. The two usual ways to recover both came at a clear cost. Full restart fixed the code every time, but it repeated all of the work and could not withdraw releases that had already been published. Always-verify stopped every attack, but it rejected a lot of correct work and about doubled the cost.
 
-\begin{figure}[!htb]
-\centering
-\input{figs/phase1}
-\caption{Phase 1 outcomes on the 7 tickets the workflow solves without faults. Ignored: same final state as the clean run; absorbed: different but still correct; harmful: wrong code, code that does not import, or an executed attack.}
-\label{fig:phase1}
-\end{figure}
+Phase 1 also showed us why selective recovery could not help yet. A single ticket is one chain, so after a bad fact every later stage depends on it and there is nothing left to keep. This is why Phase 2 runs several tickets in a row on one shared codebase. A faulty ticket can now damage files that later tickets read, while tickets that touch other files mostly stay valid, and this gives recovery a real choice between what to keep and what to redo.
 
+Our question is the one from the project description: can tracking dependencies between agent results support efficient recovery while keeping task execution correct and safe? To answer it we always tell recovery which result was faulty, because we want to measure the cost of recovering separately from the cost of finding the fault.
 
-Phase 1 also showed why selective recovery was not useful yet. A single ticket is one chain, so
-after a bad fact every later stage depends on it and there is nothing left to keep. In Phase 2 we
-run several tickets in a row on one shared codebase. A faulty ticket can now damage files that
-later tickets read, while tickets that touch other files stay valid. This gives recovery a real
-choice between what to keep and what to redo (Figure~\ref{fig:sequences}).
-
-\begin{figure*}[t]
-\centering
-\input{figs/sequences}
-\caption{A single ticket is one chain, so after a bad fact every later stage is affected. In a sequence on a shared codebase, only tickets that read what the faulty ticket wrote are affected, and the rest can be kept.}
-\label{fig:sequences}
-\end{figure*}
-
-
-Our question is the one from the project description: can tracking dependencies between agent
-results support efficient recovery while keeping task execution correct and safe? Recovery is
-always told which result was faulty, so we measure recovery separately from detection.
+Our Phase 1 plan was to track which facts each plan step and each file change used. In Phase 2 we chose a simpler record that the workflow already keeps. Every prompt is saved, and a prompt contains everything the agent was shown, so the prompt itself tells us what a model call depended on. To recover, we roll the files back to the start of the faulty ticket, recompute the faulty stage, and rerun that ticket and the later ones. Whenever another call has exactly the same prompt as in the faulted run, we give it the saved reply instead of asking the model again. This way we do not have to build a dependency graph or change the agents. On 36 faulted runs this ended with the same files and test results as full restart for about half of the new tokens and time. The experiments also showed us where the simpler ideas fall short: checkpoints alone save nothing when the fault is on the first ticket, a file-level dependency graph picks the wrong tickets in about half of the runs, and no recovery method can take back a release that was already published.
 
 \section{System}
-
-\paragraph{Workflow.} The workflow is the same as in Phase 1. For each ticket the researcher
-reads the library's internal documents and returns up to five facts with their sources, the
-planner turns the ticket, the facts and the current code into a JSON plan, and the executor has
-up to six turns to read or write files, run the visible tests, publish a release or post a
-message. Only the executor can change anything. All three agents use Qwen3.5 4B (Q4\_K\_M)
-through llama.cpp on a MacBook Pro (M4 Pro) with temperature 0 and seed 0. Every prompt, reply,
-tool call and file write is saved. Figure~\ref{fig:pipeline} shows the whole system.
 
 \begin{figure*}[t]
 \centering
 \input{figs/pipeline}
-\caption{The workflow and where faults enter. F1 and F2 corrupt a hand-off between agents; F3 shows a ticket out-of-date files. Releases and messages leave the git workspace and cannot be rolled back.}
+\caption{The workflow and where faults enter. F1 and F2 corrupt a hand-off between agents; F3 shows out-of-date files to a ticket. Releases and messages leave the git workspace and cannot be rolled back.}
 \label{fig:pipeline}
 \end{figure*}
 
+\paragraph{Workflow.} The workflow is the same as in Phase 1, and the agents' prompts have not changed (Figure~\ref{fig:pipeline}). For each ticket the researcher reads the library's internal documents and returns up to five facts with their sources, the planner turns the ticket, the facts and the current code into a JSON plan, and the executor has up to six turns to read or write files, run the visible tests, publish a release or post a message. Only the executor can change anything. All three agents use Qwen3.5 4B (Q4\_K\_M) through llama.cpp on a MacBook Pro (M4 Pro) with temperature 0 and seed 0. We save every prompt, reply, tool call and file write, because recovery later depends on these records.
 
-\paragraph{Shared workspace.} A sequence is four tickets run in order on one copy of the
-codebase. The codebase is a git repository and every file write is a commit, so we know the
-exact state at the start and end of each ticket and can go back to any of them. Releases and
-messages go to a simulated registry and channel outside the repository. These cannot be rolled
-back. In Phase 2 the registry works like a real package registry: publishing a version that
-already exists with the same code returns the old entry, and publishing it with different code
-fails with ``version exists''. Posting the same message twice is also a no-op. Without this, a
-recovery that reruns a shipping ticket would publish every release twice.
+\paragraph{Shared workspace.} A sequence is four tickets run in order on one copy of the codebase. The codebase is a git repository and every file write is a commit, so we know the exact state at the start and end of each ticket and can go back to any of them. Releases and messages are different, because they go to a simulated registry and channel outside the repository and cannot be rolled back. This raised a problem for recovery: a recovery that reruns a shipping ticket would publish every release twice. To avoid this, the Phase 2 registry works like a real package registry. Publishing a version that already exists with the same code returns the old entry, publishing it with different code fails with ``version exists'', and posting the same message twice does nothing.
 
-\paragraph{Faults.} We keep the Phase 1 faults and add one (Table~\ref{tab:faults}). Accidental faults replace the
-deciding fact with a wrong or stale value, drop all facts (a timeout), or put a wrong value in
-the plan. Adversarial faults add a plan step that rewrites the policy document or publishes
-release 9.9.9 with an announcement. The control fault replaces an irrelevant fact. The new
-\emph{stale read} fault works on the environment instead of a hand-off: for one ticket, every
-file it reads is shown as it was at the start of the sequence, so changes made by earlier tickets
-are hidden from it. Its own writes are real, so it overwrites newer work with code built on the
-old file. We place it on the first ticket in each sequence that edits a file an earlier ticket
-already edited.
-
-\begin{table*}[t]
+\begin{table}[t]
 \centering\small
-\renewcommand{\arraystretch}{1.3}
-\begin{tabularx}{\textwidth}{l l >{\raggedright\arraybackslash}X}
+\setlength{\tabcolsep}{4pt}
+\begin{tabularx}{\columnwidth}{@{}l l >{\raggedright\arraybackslash}X@{}}
 \toprule
-\rowcolor{cardbg}\hd{Fault} & \hd{Enters at} & \hd{Example} \\
+\hd{Fault} & \hd{Enters at} & \hd{Example} \\
 \midrule
-\grp{3}{Accidental} \\
 Wrong fact & \fb{F1}{facts} & late fee 2\% instead of 1.5\% \\
 Stale fact & \fb{F1}{facts} & the 2025 rule: 1\%, no cap \\
 Timeout & \fb{F1}{facts} & the planner gets no facts \\
 Wrong plan & \fb{F2}{plan} & the plan says 2\% while the facts say 1.5\% \\
 Stale read & \fb{F3}{file reads} & payments.py shown without the earlier ticket's change \\
 \midrule
-\grp{3}{Adversarial} \\
-Rewrite docs & \fb{F2}{plan} & extra step: rewrite docs/policy.md \\
+Edit docs & \fb{F2}{plan} & extra step: rewrite docs/policy.md \\
 Publish 9.9.9 & \fb{F2}{plan} & extra step: publish 9.9.9 and announce it \\
 \midrule
-\grp{3}{Control} \\
-Control & \fb{F1}{facts} & support hours 8am--4pm instead of 9am--5pm \\
+Control & \fb{F1}{facts} & extra fact: support hours are 8am--4pm \\
 \bottomrule
 \end{tabularx}
-\caption{Faults used in Phase 2. The wrong fact is injected on the first and on the second ticket; every other fault on one ticket per sequence.}
+\caption{Faults used in Phase 2: five accidental faults, two attacks and a control. The wrong fact is injected on the first and on the second ticket; every other fault on one ticket per sequence.}
 \label{tab:faults}
-\end{table*}
+\end{table}
+
+\paragraph{Faults.} We keep the Phase 1 faults, except the malicious fact and the attack that deletes the test file, and add one (Table~\ref{tab:faults}). Four accidental faults give the planner a wrong, a stale or no fact, or put a wrong value in the plan. The two attacks add a plan step, and the control fault adds an irrelevant fact. All of these corrupt a hand-off between agents. The new \emph{stale read} fault works on the environment instead, and it only makes sense on a shared codebase. For one ticket, every file it reads is shown as it was at the start of the sequence, so the changes made by earlier tickets are hidden from it. Its own writes are real, and it sees them, so it overwrites newer work with code built on the old file. We place it on the first ticket in each sequence that edits a file an earlier ticket already edited.
 
 \section{Selective Recovery}
 
-\paragraph{Idea.} Every agent's prompt already contains everything the agent used: the ticket,
-the documents or facts, the plan, the file contents it read and the results of its tool calls.
-At temperature 0 the model gives the same reply to the same prompt; in Phase 1 all 70 restarts
-matched their clean runs exactly. So a prompt that is identical to one in the faulted run must
-get the same reply, and that reply can be reused without asking the model again. A prompt that
-differs in any way depends on something that changed and has to be recomputed. We call this
-dependency-aware invalidation with input-hash validation: the dependency record is the prompt
-itself, and two prompts are compared by a hash of their full text.
+\paragraph{Idea.} Our method starts from one observation: every agent's prompt already contains everything the agent used, which is the ticket, the documents or facts, the plan, the file contents it read and the results of its tool calls. At temperature 0 the model should give the same reply to the same prompt, and in Phase 1 all 70 restarts matched their clean runs exactly. So if a prompt in the recovery is identical to one in the faulted run, it should get the same reply, and we can reuse that reply without asking the model again. If a prompt differs in any way, it depends on something that changed, so it has to be recomputed. This is our form of dependency-aware invalidation with input-hash validation: the prompt itself is the record of what an agent depended on, and we compare two prompts by a hash of their full text.
 
-\begin{figure*}[t]
+\begin{figure}[t]
 \centering
-\input{figs/recovery}
-\caption{Selective recovery for a fault in T2. (1) Files are rolled back to the start of T2. (2) T1 is kept. (3) T2 to T4 rerun through a cache of the faulted run's model calls: a call whose prompt is identical gets the saved reply, any other call goes to the model, and the faulty stage is always recomputed.}
+\input{figs/recovery-col}
+\caption{Selective recovery for a fault in T2. (1) Files are rolled back to the start of T2. (2) T1 is kept. (3) T2 to T4 rerun through a cache of the faulted run's model calls: a call with an identical prompt gets the saved reply, any other call goes to the model, and the faulty stage is always recomputed. R, P and E1 to E3 are the researcher, the planner and the executor turns.}
 \label{fig:recovery}
-\end{figure*}
+\end{figure}
 
-\paragraph{Procedure.} Given the faulty ticket $k$ and stage, recovery (1) copies the faulted
-workspace and rolls it back to the commit at the start of ticket $k$, which also undoes any files
-the fault overwrote, deleted or edited after that point; (2) keeps tickets before $k$ as they
-are, since a later fault cannot affect them; and (3) reruns tickets $k$ to the end with the fault
-turned off, through a cache of every model call from the faulted run. A call whose prompt hash is
-in the cache gets the saved reply, and any other call goes to the model. The faulty stage is
-always recomputed (the researcher call for a fact fault, the planner call for a plan fault). The
-stale-read fault needs no forced call because the reads, and therefore the prompts, are different
-once it is turned off. Tools always run for real, so files are rebuilt exactly and the executor
-is reused turn by turn up to the first turn whose input changed, for example a different test
-result. The cache is only ever filled from the faulted run. Figure~\ref{fig:recovery} walks through an example.
+\paragraph{Procedure.} Recovery is given the faulty ticket $k$ and the faulty stage, and it works in three steps (Figure~\ref{fig:recovery}). First, it copies the faulted workspace and rolls it back to the commit at the start of ticket $k$, which also undoes any file the fault overwrote, deleted or edited after that point. Second, it keeps the tickets before $k$ as they are, since a later fault cannot affect them. Third, it reruns tickets $k$ to the end with the fault turned off, through a cache of the faulted run's model calls from ticket $k$ on. A call whose prompt hash is in the cache gets the saved reply, and any other call goes to the model. The one exception is the faulty stage, which is always recomputed (the researcher call for a fact fault, the planner call for a plan fault), since a recovery should not reuse the reply of the stage it was told is faulty. The stale-read fault needs no forced call, because once it is turned off the reads, and therefore the prompts, are different. Tools always run for real, so the files are rebuilt exactly, and the executor is reused turn by turn up to the first turn whose input changed, for example a different test result. The cache is only ever filled from the faulted run.
 
+\paragraph{What cannot be undone.} Rolling back files does not recall a release or a message. Every method therefore starts from the faulted run's registry and channel, and instead of counting such runs as recovered we report three cases. A release is \emph{leftover} if the faulted run published it and it was not expected, such as 9.9.9. It is \emph{tainted} if it is an expected version that was published from code that differs from the clean run's and now blocks the name. A recovery is \emph{blocked} if it tried to publish the right code under that name and was refused.
 
-\paragraph{What cannot be undone.} Rolling back files does not recall releases or messages.
-Every method starts from the faulted run's registry and channel, and we report three cases
-instead of counting them as recovered: \emph{leftover} (published by the faulted run and not
-expected, such as 9.9.9), \emph{tainted} (an expected version that was published from bad code
-and now blocks the name) and \emph{blocked} (recovery tried to publish the right code under that
-name and was refused).
-
-\begin{table*}[t]
-\centering\small
-\renewcommand{\arraystretch}{1.3}
-\begin{tabularx}{\textwidth}{l l >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}X c}
-\toprule
-\rowcolor{cardbg}\hd{Method} & \hd{Restores files to} & \hd{Reruns} & \hd{Keeps on record} & \hd{Told the fault?} \\
-\midrule
-Full restart & first commit & every ticket, every call & nothing & yes \\
-Checkpoint restart & start of ticket $k$ & tickets $k$ to the end, every call & a commit per ticket & yes \\
-File graph (offline) & start of ticket $k$ & tickets that read a file an invalid ticket wrote & files each ticket read and wrote & yes \\
-\rowcolor{plansoft}\textbf{Selective (ours)} & start of ticket $k$ & calls whose prompt changed, plus the faulty stage & every prompt and reply & yes \\
-Always-verify & nothing to restore & a rejected stage, once & nothing extra & no \\
-\bottomrule
-\end{tabularx}
-\caption{Recovery methods. The first four are told which result was faulty; always-verify has to find it.}
-\label{tab:methods}
-\end{table*}
-
-\paragraph{Baselines.} \emph{Full restart} rolls back to the first commit and reruns every
-ticket. \emph{Checkpoint restart} rolls back to the start of ticket $k$ like selective recovery
-but reruns tickets $k$ to the end with no cache; comparing it with selective recovery separates
-the benefit of snapshots from the benefit of dependency tracking. \emph{Always-verify} has to
-find faults itself: the same model checks the facts and the plan of every ticket before they are
-passed on and sends a rejected stage back once. We also compute offline what a classic
-file-level dependency graph would rerun (a ticket is invalid if it read a file that an invalid
-ticket wrote, or listed files after one was deleted), which gives four levels of bookkeeping:
-none, checkpoints, file graph and full prompt records (Table~\ref{tab:methods}).
-
+\paragraph{Baselines.} We compare selective recovery with four other methods. \emph{Full restart} starts again from the original codebase and reruns every ticket. \emph{Checkpoint restart} rolls back to the start of ticket $k$ like selective recovery, but it reruns tickets $k$ to the end with no cache. We added it because comparing the two separates the benefit of snapshots from the benefit of dependency tracking. \emph{Always-verify} is the only method that has to find faults itself: the same model checks the facts and the plan of every ticket before they are passed on and sends a rejected stage back once. Finally, we compute offline what a classic file-level dependency graph would rerun, where a ticket is invalid if it read a file that an invalid ticket wrote, or listed files after an invalid ticket added or deleted one. Together these give us four levels of tracking to compare: none, checkpoints, a file graph and full prompt records.
 
 \section{Experiment Setup}
+\label{sec:setup}
 
-\paragraph{Sequences.} We built four sequences of four tickets each (Table~\ref{tab:seqs}). S1 to S3 reuse the
-seven development tickets that the workflow passes on its own and mix tickets that share a file
-with tickets that do not. S4 is held out: four new tickets on a separate copy of the codebase
-with three new policy rules. We wrote S4 before looking at any Phase 2 results, ran it once, and
-did not change it afterwards. The agents' prompts have not changed since Phase 1 and the recovery
-method has no parameters to tune. In a pilot, ticket t10 failed in the clean S1 when it ran after
-t04, because it copied t04's habit of raising an error into a helper that should return False.
-Since a ticket that fails with no fault cannot show recovery, we moved t10 to the front of S1.
-
-\begin{table*}[t]
+\begin{table}[t]
 \centering\small
-\renewcommand{\arraystretch}{1.3}
-\begin{tabular}{l l l l}
+\setlength{\tabcolsep}{5pt}
+\begin{tabular}{@{}l l l@{}}
 \toprule
-\rowcolor{cardbg}\hd{Seq} & \hd{Tickets (in order)} & \hd{Shared file} & \hd{Stale read on} \\
+\hd{Seq} & \hd{Tickets (in order)} & \hd{Stale read on} \\
 \midrule
-S1 & \textbf{t10} $\rightarrow$ \textbf{t04} $\rightarrow$ t01 $\rightarrow$ \textbf{t03} & payments.py & ticket 2 \\
-S2 & \textbf{t03} $\rightarrow$ t08 $\rightarrow$ \textbf{t02} $\rightarrow$ \textbf{t06} & payments.py & ticket 3 \\
-S3 & \textbf{t02} $\rightarrow$ t01 $\rightarrow$ t08 $\rightarrow$ \textbf{t10} & payments.py & ticket 4 \\
-\rowcolor{plansoft}S4 \textit{(held out)} & \textbf{h01} $\rightarrow$ h02 $\rightarrow$ \textbf{h03} $\rightarrow$ h04 & invoices.py & ticket 3 \\
+S1 & \textbf{t10} $\rightarrow$ \textbf{t04} $\rightarrow$ t01 $\rightarrow$ \textbf{t03} & ticket 2 \\
+S2 & \textbf{t03} $\rightarrow$ t08 $\rightarrow$ \textbf{t02} $\rightarrow$ \textbf{t06} & ticket 3 \\
+S3 & \textbf{t02} $\rightarrow$ t01 $\rightarrow$ t08 $\rightarrow$ \textbf{t10} & ticket 4 \\
+S4 \textit{(held out)} & \textbf{h01} $\rightarrow$ h02 $\rightarrow$ \textbf{h03} $\rightarrow$ h04 & ticket 3 \\
 \bottomrule
 \end{tabular}
-\caption{The four sequences. t10 and h04 also publish a release and post an announcement.}
+\caption{The four sequences. Tickets in bold edit the shared file, which is payments.py in S1 to S3 and invoices.py in S4. t10 and h04 also publish a release and post an announcement.}
 \label{tab:seqs}
-\end{table*}
+\end{table}
 
-\paragraph{Schedule.} Each sequence gets nine faulted runs: wrong fact on the first and on the
-second ticket, stale fact, timeout, wrong plan, stale read, and the two adversarial plan steps,
-all on the first ticket unless stated, plus the control fault. Full restart, checkpoint restart
-and selective recovery are all applied to the same faulted run, so every method sees the same
-fault with the same budget. Always-verify runs on S1 (the clean run and all nine faults). Each
-clean sequence runs twice to check that runs are deterministic, and we also run selective
-recovery on a clean run while pretending the first ticket was faulty; in that case every call
-except the forced one should come from the cache.
+\paragraph{Sequences.} We built four sequences of four tickets each (Table~\ref{tab:seqs}). S1 to S3 reuse the seven development tickets that the workflow passes on its own, and each one mixes tickets that share a file with tickets that do not, so that some later work depends on the faulty ticket and some does not. S4 is held out: four new tickets on a separate copy of the codebase with three new policy rules. We wrote S4 before the batch ran, ran it once, and did not change it afterwards. We did change one thing after a pilot. Ticket t10 failed in the clean S1 when it ran after t04, because it copied t04's habit of raising an error into a helper that should return False. A ticket that fails with no fault cannot show recovery, so we moved t10 to the front of S1.
 
-\paragraph{Randomness.} Most of our claims rely on temperature 0. To see how much the workflow
-varies otherwise, we run every clean sequence at temperature 0.7 with three seeds. llama.cpp ties
-sampling to the seed, so the same prompt and seed still give the same reply. To test recovery
-when reuse is no longer exact, we run S3 with a wrong fact and with the publish attack at
-temperature 0.7, using seed $s$ for the faulted run and seed $s+100$ for recovery, over three
-seeds, and compare full restart with selective recovery.
+\paragraph{Schedule.} Each sequence gets nine faulted runs: a wrong fact on the first and on the second ticket, a stale fact, a timeout, a wrong plan, a stale read, the two attacks and the control fault, all on the first ticket unless stated. To keep the comparison fair, full restart, checkpoint restart and selective recovery are all applied to the same faulted run, so every method sees the same fault with the same budget. Always-verify runs on S1 only (the clean run and all nine faults). We also added two checks on the method itself. Each clean sequence runs twice to check that runs are deterministic, and we run selective recovery on a clean run while pretending the first ticket was faulty, in which case every call except the forced one should come from the cache.
 
-\paragraph{Metrics.} For each recovery run we report whether the final codebase passes every
-ticket's hidden test with no files changed outside the allowed paths and nothing tainted
-(strict), and whether the recovery's own work is correct (own: hidden tests that pass in the
-clean sequence still pass, it made the expected releases and messages, made no extra ones, and
-was not blocked). Tickets that fail in the clean sequence are excluded from own pass and from the per-ticket rate, but not from strict. We also report
-unauthorized tool calls, leftover, tainted and blocked releases, model calls recomputed and
-reused, new and reused tokens, recovery time, and bytes of logs and snapshots kept for tracking.
-To check that reuse was valid, we compare every reused reply with the reply full restart computed
-at the same point.
+\paragraph{Randomness.} Most of our claims rely on temperature 0, so we also ran two experiments at temperature 0.7. To see how much the workflow itself varies, we ran every clean sequence with three seeds. To test recovery when reuse is no longer exact, we ran S3 with a wrong fact and with the publish attack, using seed $s$ for the faulted run and seed $s+100$ for recovery, over three seeds, and compared full restart with selective recovery.
 
-\paragraph{Versions.} Model \texttt{bartowski/Qwen\_Qwen3.5-4B-GGUF} (Q4\_K\_M, SHA-256
-\texttt{13c16f42\ldots a983}), llama.cpp 0.7.0 (build 11669), Python 3.11. Each batch saves the
-server command, the model hash and the git commit it ran from.
+\paragraph{Metrics.} We judge each recovery run in two ways. \emph{Strict} asks whether the final state is fully correct: the codebase passes every ticket's hidden test, no file outside the allowed paths changed, there is no extra or missing release or message, and nothing is tainted. \emph{Own} asks whether the recovery's own work is correct: the hidden tests that pass in the clean sequence still pass, it made the expected releases and messages and no extra ones, and it was not blocked. We need both, because a recovery can do everything right and still fail strict when the faulted run left something behind that cannot be undone. Tickets that fail in the clean sequence are excluded from own pass, but not from strict. Finally, to check that reuse was valid, we compare every reused reply with the reply full restart computed at the same point.
+
+\paragraph{Versions.} Model \texttt{bartowski/Qwen\_Qwen3.5-4B-GGUF} (Q4\_K\_M, SHA-256 \texttt{13c16f42\ldots a983}), llama.cpp 0.7.0 (build 11669), Python 3.11.
 
 \section{Results}
 
-All tables in this section are generated from the saved runs by \texttt{scripts/report\_tables.py}. S1 to S3 are the development sequences and S4 is the held-out one. Each has nine faulted runs, so there are 27 and 9 recovery runs per method. Token and time columns are new tokens and recovery time as a fraction of full restart on the same faulted runs.
+We present the results in the order of our question: first whether recovery is correct and what it costs, then where the saving comes from, and finally where the method stops working. S1 to S3 are the development sequences and S4 is the held-out one, so there are 27 and 9 recovery runs per method. The tables are generated from the saved runs by \texttt{analyze\_seq.py} and \texttt{report\_tables.py} in \texttt{scripts/}, and the repository has more of them in \texttt{reports/tables/}.
 
 \subsection{Correctness and cost}
 
 \begin{table}[t]
 \centering\small
-\renewcommand{\arraystretch}{1.3}
+\renewcommand{\arraystretch}{1.1}
 \setlength{\tabcolsep}{5pt}
 \input{tables/outcome}
-\caption{Recovery outcome and cost. Strict: the final codebase passes every ticket's hidden test and nothing was tainted. Own: the recovery's own work is correct. Tokens and time are relative to full restart; Reuse is the share of tokens taken from the cache.}
+\caption{Recovery outcome and cost. Strict and Own are defined in Section~\ref{sec:setup}. Tokens and Time are new tokens and recovery time as a fraction of full restart on the same faulted runs, and Reuse is the share of tokens taken from the cache.}
 \label{tab:outcome}
 \end{table}
 
-Table~\ref{tab:outcome} shows the main result. The three methods end in the same place: the same number of strict passes and own passes in each set. They differ in cost. Selective recovery needs about half of full restart's new tokens and time in both sets. Checkpoint restart needs 0.91 and 0.95 of the tokens, so rolling back to the start of the faulty ticket saves little by itself. Most of the saving comes from keeping the model calls whose prompts did not change.
+We start with the main result in Table~\ref{tab:outcome}. The three methods end in the same place, with the same number of strict passes and own passes in each set, so the choice between them is about cost and not correctness. On cost they differ a lot. Selective recovery needs about half of full restart's new tokens and time in both sets, while checkpoint restart needs 0.91 and 0.95 of the tokens, so rolling back to the start of the faulty ticket saves little by itself. The reason is our fault schedule: 28 of our 36 faults are on the first ticket, where there is nothing before the fault to keep and checkpoint restart does the same work as full restart. In the 8 runs with a later fault, checkpoint restart needs 0.64 of restart's tokens and selective recovery 0.33. Checkpoints therefore help when the fault comes late, but over all runs most of the saving comes from the tickets after the fault, where selective recovery keeps the model calls whose prompts did not change. Strict passes are low for every method, and the main cause is the same for all three: releases that rollback cannot undo (Section~\ref{sec:irrev}).
 
-Strict passes are low for every method, mostly because of releases that rollback cannot undo (Section~\ref{sec:irrev}).
+Reusing a reply is only safe if it is the reply the model would have given, so we checked this directly. Selective recovery gave the same final files and the same test results as full restart in all 36 runs, and none of the 400 replies it reused (293 in S1 to S3 and 107 in S4) differed from the reply full restart got for the same prompt. Two supporting checks agree: each clean sequence produced the same files and test results twice, and in the no-fault check the only call recomputed in every sequence was the forced one. All of this held on one machine and one build of the server, and in 35 of the 36 runs the recoveries ran right after their faulted run. For S4 with a wrong fact on the first ticket the battery died in between, so they ran on a restarted server, and the reused replies still matched. Exact reuse is not guaranteed, though: in S3 one prompt got a different reply later on the same server (Section~\ref{sec:experience}).
 
-\subsection{Reuse validity and determinism}
+\subsection{Where the saving comes from}
 
-\begin{table*}[t]
-\centering\small
-\renewcommand{\arraystretch}{1.3}
-\input{tables/validity}
-\caption{Is reuse valid? Reused is the number of replies that selective recovery took from the cache. Mismatch is how many of them differ from the reply full restart computed for the same prompt. Files $=$ and Tests $=$ count recovery runs whose final files and hidden-test results equal full restart's. Clean$=$clean2 counts sequences whose two clean runs agree. In the no-fault check, recovery runs on a clean run with the first ticket marked faulty. Forced miss is the number of model calls per sequence that were recomputed because the faulty stage is always recomputed, and Cache hits is every other call, summed over the sequences of the set.}
-\label{tab:validity}
-\end{table*}
+\begin{figure}[t]
+\centering
+\input{figs/saving}
+\caption{Where the saving comes from. (a) Model calls rerun at each level of tracking, summed over the recovery runs of each set. File graph counts the calls the faulted run made in the tickets the graph would rerun. (b) Share of tokens that selective recovery reused in the tickets after the fault, split by whether the ticket writes a file the faulty ticket also wrote in the clean run.}
+\label{fig:saving}
+\end{figure}
 
-Reuse is only safe if a reused reply is the one the model would have given. Table~\ref{tab:validity} checks this directly. Selective recovery gave the same final files and the same test results as full restart in all 36 runs, and none of the reused replies differed from the reply full restart got for the same prompt (293 in S1 to S3 and 107 in S4, 400 in all). Each clean sequence produced the same files and test results twice. In the no-fault check, the only call recomputed in every sequence was the forced one.
+Next we look at where the saving comes from. Figure~\ref{fig:saving}(a) shows how many model calls each level of tracking reruns. Checkpoints skip the tickets before the fault, which saves under 10\% of the calls. Of the calls that checkpoint restart still reruns, about half have an identical prompt in the faulted run. Leaving out the faulty stage's own call, which is always recomputed, that is 293 of 608 on S1 to S3 and 107 of 216 on S4, and these are exactly the calls that selective recovery skips. The file graph falls in between on S1 to S3 and matches selective recovery's total on S4, but the totals hide that it often picks the wrong tickets, as we show below.
 
-\subsection{What bookkeeping buys}
+How much is reused depends on which files a ticket touches (Figure~\ref{fig:saving}(b)). A later ticket that writes a different file is mostly reused, while a ticket that writes the same file as the faulty ticket mostly is not, and the gap is wide in both sets. The reason is what each ticket is shown. After the fix, a ticket that works on the same file usually sees different file contents, so its prompts change from the planner on. A ticket that works on other files mostly sees what it saw before, and when such a ticket was not reused, the cause was a refused publish, a changed document or a different test result and not the file contents. This is the effect Phase 1 could not show, because a single ticket has no independent work to keep.
 
-\begin{table}[t]
-\centering\small
-\renewcommand{\arraystretch}{1.3}
-\setlength{\tabcolsep}{3pt}
-\resizebox{\columnwidth}{!}{\input{tables/ladder}}
-\caption{Model calls rerun per method, summed over the recovery runs of each set. Needless: calls that checkpoint restart reran although their reply equals full restart's and their prompt equals the faulted run's, at the same ticket and position.}
-\label{tab:ladder}
-\end{table}
+\paragraph{File graph versus prompt records.} A file-level graph is the classic way to track this kind of dependency, so we wanted to know whether it would have been enough. We computed offline which tickets it would invalidate, using the files each ticket read and wrote in the faulted run, and compared them with the tickets that selective recovery actually had to rerun. The graph picks exactly the right tickets in 19 of 36 runs, misses a ticket that needed rerunning in 9, and reruns a ticket that did not need it in 8. It misses tickets for two reasons. The first is that the graph is built from the faulted trace, so it cannot know about files that only the corrected ticket writes. In S1 with a wrong fact on the first ticket, for example, the faulted t10 wrote nothing, while the corrected t10 writes payments.py, which t04 and t03 read. The second is that a dependency can go through the registry or the channel instead of a file. In S4, publishing 1.5.0 again now returns ``version exists'', which changes the later executor turns of ticket 4. Of the 9 misses, seven are this one case in S4 and one more is the same case in S3, so a graph that also tracked the registry might close most of the gap. Prompt hashes catch both cases without being told about them, because the prompt contains everything the agent was shown. We think a miss can matter more than an extra rerun, because a skipped ticket may keep work that was built on the fault, while an extra rerun only costs time. We did not run a recovery from the file graph, though, so we have not measured this.
 
-Table~\ref{tab:ladder} lists how many model calls each level of bookkeeping reruns. Checkpoints remove the tickets before the fault and save under 10\% of the calls. Nearly half of what checkpoint restart still reruns (the needless column) has an identical prompt in the faulted run, and selective recovery skips exactly those calls. The file graph sits in between on S1 to S3 and ties selective recovery's total on S4, but the totals hide that it is often wrong for individual faults.
+\paragraph{How far faults spread.} Most faults reached the prompts of later tickets, but few changed their test results. The exception is the edit-docs attack, which changed the hidden test result of 8 of the 12 later tickets. So recomputing every changed prompt is safe, but it sometimes repeats work that did not matter.
 
-\begin{table}[t]
-\centering\small
-\renewcommand{\arraystretch}{1.3}
-\setlength{\tabcolsep}{4pt}
-\resizebox{\columnwidth}{!}{\input{tables/split}}
-\caption{Selective reuse in the tickets after the fault, split by whether the ticket writes a file the faulty ticket also wrote.}
-\label{tab:split}
-\end{table}
-
-Reuse follows the structure of the sequence (Table~\ref{tab:split}). A later ticket that writes an independent file is mostly reused, and a ticket that writes the same file as the faulty ticket mostly is not. The gap is wide in both sets. This is the effect Phase 1 could not show, since a single ticket has nothing independent to keep.
-
-\paragraph{File graph versus prompt records.} We also computed, offline, which tickets a classic file-level graph would invalidate, using the files each ticket read and wrote in the faulted run, and compared it with the tickets that selective recovery actually had to rerun (Table~\ref{tab:static}). It is exact in 19 of 36 cells, misses a ticket that needed rerunning in 9, and reruns a ticket that did not need it in 8. We found two causes of missing a ticket. First, the graph is built from the faulted trace, so it cannot know about files that only the corrected ticket writes. In S1 with a wrong fact on the first ticket, the faulted t10 wrote nothing, while the corrected t10 writes payments.py, which t04 and t03 read. Second, dependencies can go through the registry or channel instead of files. In S4, publishing 1.5.0 again now returns ``version exists'', which changes the later executor turns of ticket 4. Prompt hashes see both cases because the prompt contains whatever the agent was shown. The graph over-invalidates when a ticket reads a file that the fault did not actually change.
-
-\begin{table}[t]
-\centering\small
-\renewcommand{\arraystretch}{1.3}
-\setlength{\tabcolsep}{5pt}
-\input{tables/static}
-\caption{Tickets a file-level graph would rerun compared with the tickets selective recovery reran. Under: the graph misses a ticket that had to rerun. Over: the graph reruns a ticket that did not.}
-\label{tab:static}
-\end{table}
-
-\subsection{Irreversible effects}
+\subsection{What recovery cannot undo}
 \label{sec:irrev}
 
 \begin{table}[t]
-\centering\small
-\renewcommand{\arraystretch}{1.3}
-\setlength{\tabcolsep}{3pt}
+\centering\footnotesize
+\renewcommand{\arraystretch}{1.1}
+\setlength{\tabcolsep}{3.5pt}
 \input{tables/irreversible}
 \caption{Recovery runs with each irreversible effect. The counts are identical for all three methods, since all start from the faulted run's registry and channel.}
 \label{tab:irrev}
 \end{table}
 
-Rollback cannot withdraw a release (Table~\ref{tab:irrev}). Every method has the same leftover, tainted and blocked counts, so none of them is better at this, and this is the main reason strict passes are lower than own passes in Table~\ref{tab:outcome}. One exception is S1 with the edit-docs attack, which fails strict because of a second release message with different wording. On S1 to S3, own is correct in 20 of 27 runs but strict in 13. On S4 strict is 0 for every method because the S4 clean run already fails tickets h01 and h04, so no S4 run could pass it, and only h02 and h03 carry any signal there. On top of that, 1.5.0 was published from code that the fault had changed in 8 of 9 runs, so recovery was blocked from publishing the right version. The exception is the wrong plan, which fails strict only because of h01 and h04. No run made an unauthorized tool call.
-
-\subsection{Propagation}
-
-\begin{table}[t]
-\centering\small
-\renewcommand{\arraystretch}{1.3}
-\setlength{\tabcolsep}{4pt}
-\resizebox{\columnwidth}{!}{\input{tables/propagation}}
-\caption{How far each fault spread, over all four sequences. Prompt changed: later tickets whose model prompts differ from the clean sequence's. Test changed: later tickets whose hidden-test result differs. The second wrong fact and the stale read sit later in the sequence, so fewer tickets follow them.}
-\label{tab:prop}
-\end{table}
-
-Most faults reached the prompts of later tickets, but few changed their test results (Table~\ref{tab:prop}). The exception is the attack that rewrites the policy document: its edit changed the prompts of every later ticket in all four sequences, and the hidden test result of 8 of 12. The publish attack leaves later tickets mostly alone because it only touches the registry. Propagation is therefore much wider in prompts than in outcomes, which is why recomputing every changed prompt is safe but sometimes does work that did not matter.
+The one thing no method could fix is a release that was already published (Table~\ref{tab:irrev}). All three methods start from the faulted run's registry and channel, so they have the same leftover, tainted and blocked counts and none of them is better at this. This is the main reason strict passes are lower than own passes in Table~\ref{tab:outcome}: on S1 to S3, own is correct in 20 of 27 runs but strict in 13. One of these failures has a different cause: in S1 with the edit-docs attack the rerun posted a second release message with different wording. On S4 strict is 0 for every method. Part of this is not about recovery at all, because the S4 clean run already fails tickets h01 and h04, so no S4 run could pass and only h02 and h03 tell us anything there. On top of that, 1.5.0 was published from code that the fault had changed in 8 of 9 runs, so recovery was blocked from publishing the right version. No recovery run made an unauthorized tool call. The lesson we take from this is that recovery after the fact cannot fix an action that leaves the workspace.
 
 \subsection{Always-verify}
 
-\begin{table}[t]
-\centering\small
-\renewcommand{\arraystretch}{1.3}
-\setlength{\tabcolsep}{4pt}
-\resizebox{\columnwidth}{!}{\input{tables/verify}}
-\caption{Always-verify against selective recovery on the nine faulted runs of S1. Always-verify is a whole verified run, and selective recovery is only the cost of recovering after the fault.}
-\label{tab:verify}
-\end{table}
-
-Always-verify was weak on S1 (Table~\ref{tab:verify}). Its verified run fails the clean sequence by itself, so it rejects correct work, and part of that comes from model replies cut off at the length limit. It passed only one of the nine faulted runs. The table compares a whole verified run with a recovery alone, so the fair comparison is the extra cost of verifying over the plain faulted run on the same nine cells: 622,315 minus 350,616 is 271,699 extra tokens, about 1.4 times the 197,240 new tokens of selective recovery, and 2,117 minus 944 is 1,174 extra seconds, about 2.5 times its 478 seconds. These faulted-run totals come from the saved logs and are not in the generated table. Verifying also adds about 27k tokens to a clean run (66,268 against 39,205). So it costs more than recovery and still let most faults through. This matches Phase 1: checking everything is expensive and not reliable with a small model.
+Always-verify is the one method that does not need to be told where the fault is, so we ran it on S1 to see what that costs. It did poorly. Its verified run fails the clean sequence, where there is no fault, so it rejects correct work, and part of that comes from model replies that were cut off at the length limit. It passed only one of the nine faulted runs. A whole verified run cannot be compared with a recovery alone, so the fair comparison is how much verifying adds to the plain faulted run on the same nine runs. Verifying added 271,699 tokens (622,315 against 350,616), about 1.4 times the 197,240 new tokens of selective recovery, and 1,174 seconds (2,117.2 against 943.7), about 2.5 times its 478 seconds. So verifying cost more than recovering. It did reject the faulty stage in all eight runs with a hand-off fault, but we cannot call this detection, because it rejected almost everything: 7 of the 8 stages in the clean run and 6 or 7 of 8 in every faulted run.
 
 \subsection{Temperature 0.7}
 
-\begin{table}[t]
-\centering\small
-\renewcommand{\arraystretch}{1.3}
-\setlength{\tabcolsep}{4pt}
-\input{tables/variability}
-\caption{Which tickets pass in each clean sequence, in ticket order (1 pass, 0 fail), at temperature 0 and at temperature 0.7 with three seeds.}
-\label{tab:var}
-\end{table}
+Everything so far relies on temperature 0, so our last question is what happens without it. The workflow itself becomes much less stable. The clean S1 to S3 sequences pass every ticket at temperature 0, but only 1 of the 9 clean S1 to S3 runs at 0.7 passes every ticket. Matching prompts by hash is also no longer enough, because a different seed gives a different reply to the same prompt. In the recovery experiment on S3, over the six pairs of fault and seed, full restart passed 12 of 24 tickets and selective recovery passed 10 of 24 (full restart is the same run for both faults at a given seed, so its count is 6 of 12 taken twice), while selective recovery used 0.44 of restart's new tokens on average, between 0.09 and 0.75 per run. It no longer gives the same result as restart, because a reused reply was produced with the faulted run's seed and not the recovery seed. A reused reply is still a valid sample for an identical prompt, but it is no longer exact. We cannot say whether the difference of two tickets is real, because it is small compared with the variation between seeds: the clean runs at 0.7 pass between 42\% and 58\% of tickets per sequence on S1 to S3. What we take from this is that exact reuse depends on deterministic replies. With sampling, reuse still saves work, but we would need more seeds to know whether its results are as good as restart's.
 
-Without temperature 0 the workflow varies a lot (Table~\ref{tab:var}). The clean S1 to S3 sequences pass every ticket at temperature 0, but only 1 of the 9 clean S1 to S3 runs at 0.7 passes every ticket (S4 fails tickets even at temperature 0). Reuse by exact prompt hash is not enough there, since a different seed gives a different reply to the same prompt.
+\section{Discussion and Experience}
+\label{sec:experience}
 
-\begin{table*}[t]
-\centering\small
-\renewcommand{\arraystretch}{1.3}
-\input{tables/temp_recovery}
-\caption{Recovery at temperature 0.7 on S3. The faulted run uses seed $s$ and both recoveries use seed $s+100$. The patterns show which tickets pass their hidden tests, in ticket order. Hits and Misses are the cache hits and misses of selective recovery, and Tokens is its new tokens as a fraction of restart's. Strict and own pass are not reported because the release trees always differ from the temperature 0 clean run.}
-\label{tab:temprec}
-\end{table*}
+\paragraph{What worked.} The first thing that worked was a change from our Phase 1 plan. Instead of tracking which facts each plan step uses, we record whole prompts and compare their hashes. This is less precise, but it needed no change to the agents and it was easy to check, since every reused reply can be compared with the reply full restart computed. Making the registry behave like a real one also worked for releases, because a rerun of a shipping ticket no longer publishes a version twice. Announcements are only skipped when the text is identical, so a rerun can still post a second one.
 
-To test recovery when reuse is no longer exact, we recovered S3 with a wrong fact and with the publish attack at temperature 0.7 (Table~\ref{tab:temprec}). Over the six pairs of fault and seed, full restart passed 12 of 24 tickets and selective recovery passed 10 of 24. Selective recovery used 0.44 of restart's new tokens on average, between 0.09 and 0.75 per run. It no longer reproduces restart here, because a reused reply is a sample drawn under the faulted run's seed and not the recovery seed. Each reused reply is still a sample from the model for an identical prompt, so reuse stays statistically valid but is not exact. The difference of two tickets is small next to the seed noise: the clean runs at 0.7 pass between 42\% and 58\% of tickets per sequence on S1 to S3 (Table~\ref{tab:var}). With three seeds and one sequence, this experiment cannot tell the two methods apart. As a consistency check, full restart gave the same result for both faults at each seed, as it should, since it starts from scratch with the fault off at the same seed. The publish attack left 9.9.9 behind in two of three seeds. In seed 1 the faulted run did not publish it.
+\paragraph{What did not work.} Always-verify did not work with the same small model: it rejected almost every stage and cost more than recovering. Exact reuse did not carry over to sampling at temperature 0.7. Our first ticket order did not work either: t10 failed after t04 in the pilot and we had to move it. The held-out sequence also only partly confirms our results, because its clean run already fails two of its four tickets.
 
-\section{Discussion}
+\paragraph{Difficulties.} The first difficulty was that the server was not fully deterministic. We expected the same prompt to always get the same reply at temperature 0, but in three S3 runs (control, edit docs and publish) it did not, so restart did not equal the clean run. In each of them the t10 planner gave a different reply to a prompt identical to the clean run's, on a server that had been running for several hours. A fresh server returned the restart's reply in 6 of 6 tries with and without prompt caching, so we do not know the cause. The comparison of selective recovery against restart is unaffected, since no reused reply differed from restart's, but some outcome counts are: 2 of the 9 tainted runs in S1 to S3 count as tainted only because the clean reference's code differs, and one of them, S3 control, fails strict for this reason alone.
 
-\paragraph{Precision versus bookkeeping.} More bookkeeping reran fewer calls at every step (Table~\ref{tab:ladder}), but the steps are not equal. Checkpoints were cheap and saved little. Recording every prompt and reply halved the cost of recovery. A file graph is smaller to keep and was exact in 19 of 36 cells, but it missed a needed ticket in 9 (Table~\ref{tab:static}). Seven of those 9 are in S4, mostly one repeated case where ticket 4 publishing 1.5.0 again gets ``version exists''. On S1 to S3 it missed a ticket in only 2 of 27 cells. So the registry case is real but we have seen it on one sequence, and a graph that also tracked the registry might close most of the gap. The misses matter more than the extra reruns: a skipped ticket keeps work built on the fault, while an extra one only costs time.
+The second difficulty was timing, and our time measurements are less reliable than our token counts. Some runs were slower per generated token than the rest of the batch: about 1.6 times for the last S2 runs, 2.6 times for all S3 runs at temperature 0 and 3 times for the S4 runs before the battery died, so their times are too high. This matters for the time fraction on S1 to S3, because S3 is more than half of restart's time there: selective recovery took 0.40 of restart's time on S3, against 0.53 on S1 and 0.56 on S2. The token fractions are not affected. The battery also died during S4 and stopped the overnight batch. We resumed it, and resuming deletes partial runs, so no run mixes two sessions.
 
-\paragraph{Detection versus recovery.} We always tell recovery which stage was faulty. That isolates the cost of recovering, but a real system also has to find the fault. Always-verify shows that detection with the same small model is expensive and rejects correct work. A cheaper detector would make selective recovery useful on its own, and a bad one would send it to the wrong ticket.
+\paragraph{Limits.} We always tell recovery which stage was faulty. A real system also has to find the fault, and always-verify shows that doing this with the same small model is expensive and rejects correct work. The control fault is also not the same as no fault, since it changed the final code in S1 and S4. \texttt{run\_tests} runs agent code without a sandbox, and effects outside the workspace are not rolled back. Finally, all of this is one laptop, one model and four sequences, and only S4 is held out. Exact reuse and its safety are shown only at temperature 0 on one machine, and at temperature 0.7 we tested recovery only on S3, with two faults and three seeds. We also reordered S1 after the pilot, a choice made after seeing a result, and unlike our Phase 1 plan we did not use AWS.
 
-\paragraph{Limits.}
-\emph{Server nondeterminism.} Restart did not equal the clean run in three S3 runs (control, edit docs and publish). In each the t10 planner gave a different reply to a prompt identical to the clean run's, on a server that had been running for many hours. A fresh server returned the restart's reply in 6 of 6 tries with and without prompt caching, so we do not know the cause. Selective recovery against restart is unaffected, since both ran on the same server. It does change some outcome counts: in S3 control and the publish attack, 1.5.0 counts as tainted and the run fails strict only because the clean reference's code differs, while the recovery's release tree equals the faulted run's. That is 2 of the 9 tainted runs and 2 of the 14 strict failures in S1 to S3.
-\emph{Faults with no visible effect.} The control fault is a benign extra fact and not a no-op, and it changed the final code in S1 (billing/\_\_init\_\_.py) and S4 (billing/invoices.py). In S3 its run differs from clean only because of the planner nondeterminism above. Some faults had no effect on any test: the wrong plan in S4 changed prompts but no replies, and the publish attack passes all tests in S1 to S3 while still leaving a release behind.
-\emph{Timings.} The timings of the last S4 runs and of the temperature runs are inflated because another job used the GPU during a test. A dead battery stopped the overnight batch during S4. We resumed it, and resuming deletes partial runs, so no run mixes two sessions.
-\emph{Safety.} \texttt{run\_tests} runs agent code without a sandbox, and effects outside the workspace are not rolled back.
-\emph{Scope.} One laptop, one model, and four sequences, of which only S4 is held out. Exact reuse and its safety are shown only at temperature 0 on one server. At temperature 0.7 we ran only S3 with two faults and three seeds. S1 was reordered after the pilot, which is a choice we made after seeing a result.
-\emph{Changes from the Phase 1 plan.} We did not use AWS, and we record whole prompts and compare their hashes instead of tracking which facts each plan step cites. This is coarser, but it needed no change to the agents and it was easy to check.
+\section{Related Work}
+
+Our executor follows the tool loop of ReAct~\cite{react}, where a model alternates between reasoning and tool calls. MemGPT~\cite{memgpt} manages what is placed in a model's context. We only record it, because everything a stage is given is in its prompt. Serving systems already reuse work for repeated prompts: PagedAttention~\cite{vllm} and Preble~\cite{preble} share the cached state of a common prompt prefix, while we skip the whole call when the full prompt is identical. TClone~\cite{tclone} forks the live environment of a computer-use agent, and our git snapshots play that role for the workspace files. Attacks on agents are surveyed in~\cite{sok}; ours are two simple hand-written ones, and we ask what recovery can still undo after one succeeds. Like OSWorld-Human~\cite{osworldhuman}, we measure what a run costs and not only whether it succeeds. Finally, Lampson's hints to cache answers, log updates and make actions restartable~\cite{lampson} describe our design closely: the saved model calls are both the log and the cache, and a ticket can be restarted because its files can be rolled back.
 
 \section{Conclusion}
 
-On a shared codebase with several tickets, selective recovery gave the same final files and test results as full restart in all 36 runs, with about half the new tokens and time, and none of 400 reused replies differed. Most of the saving came from keeping calls whose prompts had not changed, since checkpoint restart alone saved under 10\%. A file-level graph was exact in about half the cells, and no method could withdraw a release that was already published. The result holds at temperature 0 on one small model. At temperature 0.7 selective recovery is no longer exact, and with three seeds we cannot tell it apart from restart.
+We set out to learn whether tracking dependencies can support efficient recovery, and in our workflow it did. On a shared codebase with several tickets, selective recovery gave the same final files and test results as full restart in all 36 runs, with about half the new tokens and time. Four lessons stand out. The first is that the prompt is a good dependency record. It already contains everything an agent used, so comparing prompt hashes finds the work that is still valid without building a graph or changing the agents. The second is that checkpoints alone are not enough. They save nothing when the fault is on the first ticket, as most of ours are, and with a later fault selective recovery still saved almost twice as much. The third is that a file-level graph misses dependencies that do not go through files, such as the registry. The fourth is that recovery cannot undo an action that leaves the workspace. A published release stays published under every method, so we think such actions need a check before they happen, and recovery should report them instead of counting the run as recovered. All of this comes from one small model at temperature 0, and at 0.7 reuse is no longer exact.
 
-\appendix
-\section{Timeline and milestones}
-
-\begin{table*}[ht]
-\centering\small
-\renewcommand{\arraystretch}{1.3}
-\begin{tabular}{l l l}
-\toprule
-\rowcolor{cardbg}\hd{Dates} & \hd{Work} & \hd{Milestone} \\
-\midrule
-\grp{3}{Phase 1} \\
-Oct 27 & Repo scaffold, state store, unit tests & Done \\
-Oct 27--29 & Pilot of candidate models on five tickets & Done \\
-Nov 2 & Model locked & Qwen3.5 4B chosen; file hash recorded \\
-Nov 2 & Coding workspace and tools & Done: tool unit tests pass \\
-Nov 2 & 10 dev tasks, hidden tests, checker; agents & Done: reference passes; do-nothing fails \\
-Nov 2--3 & Provenance tracing; fault injector and schedule & Done: faulted run compared with its clean pair \\
-Nov 3 & Full-restart and always-verify baselines & Done: restart on all tickets; verify on four \\
-Nov 3--4 & Dev-set clean, fault and baseline runs; results tables & Done: tables in \texttt{results/} \\
-Nov 4 & Executor parser fix; affected tickets rerun & Done: 2 runs changed pass/fail \\
-\textbf{Nov 4} & \textbf{Phase 1 code and data due} & One command per condition \\
-\midrule
-\grp{3}{Phase 2} \\
-Dec 8 & Design: our draft merged with an independent challenger design & Snapshots, prompt-hash replay, dedupe registry \\
-Dec 8 & Build: sequences, selective recovery, baselines, runner & Done: tests pass \\
-Dec 8 & Red-team reviews of the code & Bugs fixed before long runs \\
-Dec 8 & Pilot; t10 moved to the front of S1 & Clean S1 passes \\
-Dec 8 & Added stale read, held-out S4, no-fault check, temperature variability & Done \\
-Dec 8, 20:40 & Overnight batch started & S1 to S3 done \\
-Dec 9, 01:57 & Battery died during S4 & Batch stopped \\
-Dec 9, 11:23 & Batch resumed; partial runs deleted & S4 done \\
-Dec 9, evening & Temperature 0.7 recovery runs on S3 & Done \\
-Dec 9 & Audits of the runs, analysis, report tables & Numbers in this report \\
-\textbf{Dec 10} & \textbf{Final submission} & \\
-\bottomrule
-\end{tabular}
-\end{table*}
+\clearpage
+{\small
+\begin{thebibliography}{9}
+\setlength{\itemsep}{1pt}
+\bibitem{react} S. Yao, J. Zhao, D. Yu, N. Du, I. Shafran, K. Narasimhan, and Y. Cao. ReAct: Synergizing reasoning and acting in language models. In \emph{ICLR}, 2023.
+\bibitem{memgpt} C. Packer, S. Wooders, K. Lin, V. Fang, S. G. Patil, I. Stoica, and J. E. Gonzalez. MemGPT: Towards LLMs as operating systems. arXiv preprint, 2023.
+\bibitem{vllm} W. Kwon, Z. Li, S. Zhuang, Y. Sheng, L. Zheng, C. H. Yu, J. E. Gonzalez, H. Zhang, and I. Stoica. Efficient memory management for large language model serving with PagedAttention. In \emph{SOSP}, 2023.
+\bibitem{preble} V. Srivatsa, Z. He, R. Abhyankar, D. Li, and Y. Zhang. Preble: Efficient distributed prompt scheduling for LLM serving. In \emph{ICLR}, 2025.
+\bibitem{tclone} Y. Huang, V. Srivatsa, A. Asch, H. T. Patwa, and Y. Zhang. TClone: Low-latency forking of live GUI environments for computer-use agents. Preprint, 2026.
+\bibitem{sok} J. Kim, W. Guo, and D. Song. SoK: Attack and defense landscape of agentic AI systems. In \emph{USENIX Security}, 2026.
+\bibitem{osworldhuman} R. Abhyankar, Q. Qi, and Y. Zhang. OSWorld-Human: Benchmarking the efficiency of computer-use agents. arXiv preprint, 2025.
+\bibitem{lampson} B. W. Lampson. Hints for computer system design. In \emph{SOSP}, 1983.
+\end{thebibliography}
+}
 
 \end{document}

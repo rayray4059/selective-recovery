@@ -1,3 +1,4 @@
+import os
 import shutil
 import subprocess
 import sys
@@ -57,8 +58,10 @@ def apply_solution(task_id, ws):
 def run_hidden(ws, tests):
     for t in tests:
         shutil.copy(TASKS_DIR / t, ws / "tests" / Path(t).name)
+    # no .pyc files: a cached one from the seed is reused when the solution file has the same mtime and size
     res = subprocess.run([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", *[f"tests/{Path(t).name}" for t in tests]],
-                         cwd=ws, capture_output=True, text=True)
+                         cwd=ws, capture_output=True, text=True,
+                         env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"})
     return res
 
 

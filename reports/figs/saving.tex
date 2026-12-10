@@ -1,0 +1,38 @@
+% Values are copied from tables/ladder.tex (a) and tables/split.tex (b),
+% which scripts/report_tables.py generates from the saved runs.
+\begin{tikzpicture}[figtext]
+\pgfplotsset{savingaxis/.style={
+  xbar=1pt, scale only axis, width=5.9cm, bar width=5pt, xmin=0, y dir=reverse,
+  axis line style={draw=ink, line width=0.5pt}, axis x line*=bottom, axis y line*=left,
+  tick style={draw=ink, line width=0.5pt}, ytick style={draw=none},
+  tick label style={font=\sffamily\footnotesize, text=ink},
+  label style={font=\sffamily\footnotesize, text=ink},
+  title style={font=\sffamily\footnotesize\bfseries, text=ink, at={(0,1)}, anchor=south west, inner sep=2pt},
+  xmajorgrids, major grid style={draw=black!8, line width=0.5pt},
+  point meta=x, nodes near coords align={horizontal},
+  nodes near coords={\pgfmathprintnumber[assume math mode=true]{\pgfplotspointmeta}},
+  every node near coord/.append style={font=\sffamily\scriptsize, text=ink, inner sep=1.5pt},
+  legend style={font=\sffamily\footnotesize, draw=none, fill=white, fill opacity=0.9, text opacity=1,
+    legend cell align=left, inner sep=1pt, row sep=0pt},
+  legend image code/.code={\draw[##1] (0cm,-0.08cm) rectangle (0.28cm,0.08cm);}}}
+\begin{axis}[savingaxis, name=calls, height=2.75cm,
+  title={(a) Model calls rerun},
+  xmax=760, xtick={0,200,400,600},
+  ymin=-0.6, ymax=3.6, ytick={0,1,2,3},
+  yticklabels={Full restart, Checkpoint, File graph, \textbf{Selective}},
+  reverse legend, legend style={at={(1,0.02)}, anchor=south east},
+  xticklabels={0,200,400,600}]
+\addplot[fill=reuse, draw=ink!60, line width=0.4pt] coordinates {(234,0) (216,1) (109,2) (109,3)};
+\addplot[fill=research, draw=research!70!black, line width=0.4pt] coordinates {(666,0) (608,1) (420,2) (315,3)};
+\legend{S4 (held out), S1--S3}
+\end{axis}
+\begin{axis}[savingaxis, at={(calls.south west)}, anchor=north west, yshift=-1.05cm, height=1.5cm,
+  title={(b) Share of tokens reused in the tickets after the fault},
+  xmax=1.14, xtick={0,0.25,0.5,0.75,1}, xticklabels={0,0.25,0.5,0.75,1},
+  ymin=-0.6, ymax=1.6, ytick={0,1},
+  yticklabels={Same file, Other files},
+  nodes near coords={\pgfmathprintnumber[assume math mode=true, fixed, fixed zerofill, precision=2]{\pgfplotspointmeta}}]
+\addplot[fill=reuse, draw=ink!60, line width=0.4pt] coordinates {(0.24,0) (0.72,1)};
+\addplot[fill=research, draw=research!70!black, line width=0.4pt] coordinates {(0.40,0) (0.91,1)};
+\end{axis}
+\end{tikzpicture}

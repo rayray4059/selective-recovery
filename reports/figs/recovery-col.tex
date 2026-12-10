@@ -1,0 +1,49 @@
+% Single-column version of figs/recovery.tex (same content, laid out for one column).
+\begin{tikzpicture}[figtext,
+  dot/.style={circle, fill=ink, draw=white, line width=0.5pt, minimum size=0.16cm, inner sep=0},
+  sq/.style={draw, rounded corners=1.5pt, minimum size=0.46cm, inner sep=0, font=\sffamily\scriptsize},
+  reuse/.style={fill=reuse, draw=ink!45, line width=0.4pt},
+  recomp/.style={fill=fault, draw=fault!70!black, line width=0.4pt},
+  forced/.style={fill=fault, draw=ink, line width=1.2pt, text=white, font=\sffamily\footnotesize\bfseries},
+  pill/.style={draw, rounded corners=0.15cm, line width=0.6pt, minimum height=0.5cm, minimum width=1.25cm},
+  stepno/.style={circle, fill=ink, text=white, inner sep=0pt, minimum size=0.36cm, font=\sffamily\scriptsize\bfseries},
+  title/.style={font=\sffamily\footnotesize\bfseries}]
+% timeline of the four tickets
+\draw[line, line width=2pt, line cap=round] (0,0) -- (8.2,0);
+\node[pill, keepbox] (g1) at (1.0,0) {};
+\node[pill, affbox] (g2) at (3.1,0) {};
+\node[pill, draw=line, fill=black!4] (g3) at (5.2,0) {};
+\node[pill, draw=line, fill=black!4] (g4) at (7.3,0) {};
+\foreach \x in {0.75,1.25,2.8,3.1,3.4,4.95,5.45,7.0,7.3,7.6} \node[dot] at (\x,0) {};
+\node[above=1pt of g1, title] {T1};
+\node[above=1pt of g2, title] (l2) {T2};
+\node[above=1pt of g3, title] {T3};
+\node[above=1pt of g4, title] {T4};
+\node[mk] at ($(l2.east)+(0.3,0)$) {F};
+\node[stepno] (s2) at (0.35,-0.62) {2};
+\node[anchor=west] at ($(s2.east)+(0.05,0)$) {kept as is};
+\draw[arr, color=fault, line width=1.2pt] (8.0,-0.12) to[bend left=14] coordinate[pos=0.5] (mid) ($(g2.south west)+(0.08,-0.04)$);
+\node[stepno] (s1) at (3.55,-1.18) {1};
+\node[anchor=west] at ($(s1.east)+(0.05,0)$) {roll back files to the start of T2};
+% which model calls are reused
+\node[stepno] (s3) at (0.35,-1.95) {3};
+\node[anchor=west, title] at ($(s3.east)+(0.05,0)$) {rerun T2 to T4 through the prompt cache};
+\foreach \c/\n/\col in {0/R/research,1/P/plan,2/E1/exec,3/E2/exec,4/E3/exec} \node[font=\sffamily\scriptsize\bfseries, text=\col] at (3.25+0.62*\c,-2.5) {\n};
+\node[draw=keepborder, dashed, fill=keep, rounded corners=1.5pt, minimum width=2.94cm, minimum height=0.46cm, inner sep=0, anchor=west, text=keepborder!50!black] at (3.02,-3.0) {kept, not rerun};
+\node[anchor=east] at (2.9,-3.0) {T1};
+\node[anchor=east] at (2.9,-3.6) {T2, wrong fact};
+\node[anchor=east] at (2.9,-4.2) {T3, other file};
+\node[anchor=east] at (2.9,-4.8) {T4, reads T2's file};
+\foreach \c in {1,...,4} \node[sq, recomp] at (3.25+0.62*\c,-3.6) {};
+\node[sq, forced] at (3.25,-3.6) {!};
+\foreach \c in {0,...,4} \node[sq, reuse] at (3.25+0.62*\c,-4.2) {};
+\node[sq, reuse] at (3.25,-4.8) {};
+\foreach \c in {1,...,4} \node[sq, recomp] at (3.25+0.62*\c,-4.8) {};
+% legend
+\node[sq, reuse] at (6.5,-3.6) {};
+\node[anchor=west] at (6.76,-3.6) {reused};
+\node[sq, recomp] at (6.5,-4.2) {};
+\node[anchor=west] at (6.76,-4.2) {recomputed};
+\node[sq, forced] at (6.5,-4.8) {!};
+\node[anchor=west] at (6.76,-4.8) {faulty stage};
+\end{tikzpicture}

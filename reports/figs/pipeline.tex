@@ -2,14 +2,14 @@
 \begin{scope}[on background layer]
 \node[fill=cardbg, rounded corners=6pt, fit={(1.2,-0.95) (12.3,1.0)}, inner sep=0pt] (panel) {};
 \end{scope}
-\node[sub, font=\sffamily\tiny\scshape, anchor=south west] at (1.35,-0.9) {per ticket};
+\node[sub, anchor=south west] at (1.35,-0.93) {per ticket};
 \node[fbox, minimum width=1.4cm, minimum height=0.9cm, shape=tape, tape bend top=none, tape bend bottom=none, draw=ink!70, fill=white] (t) at (0,0) {\bfseries Ticket};
 \node[rbox, minimum width=2.2cm, minimum height=1.0cm] (r) at (3.0,0) {\bfseries Researcher\\[-1pt]\figsub{reads docs, returns facts}};
 \node[pbox, minimum width=2.2cm, minimum height=1.0cm] (p) at (6.9,0) {\bfseries Planner\\[-1pt]\figsub{writes a JSON plan}};
 \node[ebox, minimum width=2.2cm, minimum height=1.0cm] (e) at (10.8,0) {\bfseries Executor\\[-1pt]\figsub{edits, tests, publishes}};
 \node[cylinder, shape border rotate=90, aspect=0.25, draw=line, line width=0.6pt, fill=black!6, minimum width=3.0cm, minimum height=1.7cm, align=center, drop shadow={opacity=0.15, shadow xshift=0.6pt, shadow yshift=-0.6pt}] (reg) at (15.5,0) {\bfseries Release registry\\+ channel\\[-1pt]\figfault{cannot be undone}};
-\node[wsbox, minimum width=10.4cm, minimum height=1.3cm] (ws) at (6.9,-3.4) {\bfseries Shared workspace\\[1pt]{\scriptsize billing/*.py, docs/*.md, tests/, every write is a commit}};
-\node[font=\sffamily\tiny\ttfamily, draw=wsborder, rounded corners=2pt, fill=white, inner sep=2pt, anchor=north east] at ($(ws.north east)+(-0.1,-0.1)$) {git};
+\node[wsbox, minimum width=10.4cm, minimum height=1.3cm] (ws) at (6.9,-2.95) {\bfseries Shared workspace\\[1pt]{\scriptsize billing/*.py, docs/*.md, tests/, every write is a commit}};
+\node[font=\ttfamily\scriptsize, draw=wsborder, rounded corners=2pt, fill=white, inner sep=2pt, anchor=north east] at ($(ws.north east)+(-0.1,-0.1)$) {git};
 \draw[arr] (t) -- (r);
 \draw[arr] (r) -- node[mk, pos=0.5] (f1) {F1} node[above=5pt, pos=0.5] {facts} (p);
 \draw[arr] (p) -- node[mk, pos=0.5] (f2) {F2} node[above=5pt, pos=0.5, align=center] {facts\\+ plan} (e);

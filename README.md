@@ -92,8 +92,9 @@ python3 scripts/analyze_seq.py runs/seq_<stamp> --seqs S1,S2,S3 --out results_ne
 python3 scripts/analyze_seq.py runs/seq_<stamp> --seqs S4 --out results_new/s4
 ```
 
-our batch got interrupted by a dead battery and we resumed it with --from, so batch.json has two
-entries. the second one says git_dirty: true only because the report files were untracked.
+our batch got interrupted by a dead battery and we resumed it with --from, so batch.json has three
+entries: the first run, the resume, and the temperature 0.7 recovery runs on S3. the second one says
+git_dirty: true only because the report files were untracked.
 
 ## other scripts
 
