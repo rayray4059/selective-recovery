@@ -24,6 +24,27 @@ mkdir -p runs && tar xzf data/phase1_runs.tar.gz -C runs
 python3 scripts/analyze.py
 ```
 
+### phase 2
+
+same thing for the sequence experiments (S1-S4). the runs are in data/phase2_runs.tar.gz (no workspaces,
+the file hashes are in each seq.json). S1-S3 tables go in results/, the held out S4 tables are in results/s4
+
+```
+mkdir -p runs && tar xzf data/phase2_runs.tar.gz -C runs
+python3 scripts/analyze_seq.py runs/seq_20261208_204038 --seqs S1,S2,S3 --out results_new
+python3 scripts/analyze_seq.py runs/seq_20261208_204038 --seqs S4 --out results_new/s4
+```
+
+or check everything in docker (runs the tests, unpacks both tarballs, rebuilds all the tables and diffs
+them against results/)
+
+```
+docker build -f docker/Dockerfile -t selective-recovery .
+docker run --rm selective-recovery
+```
+
+it prints "tables match" at the end if it all lines up.
+
 ## rerun the experiment
 
 download the model (sha256 should be 13c16f426047e2de38cd075bdade4a7bcbc8c774384876f677740cda65f8a983)
@@ -57,6 +78,23 @@ our data is actually two batches (pilot9 = t02, t03, t10 and full = the rest). r
 harness bugs got moved out and rerun with --from. batch.json in each batch has every command,
 commit and server version. the nov 4 reruns say git_dirty: true since they started before we
 committed the changes after a09ab31 and b4f8d30.
+
+## rerun phase 2
+
+same model and server command as phase 1. one slot thing: we ran with the default llama-server prompt
+caching, and on a long running server the same prompt gave a different reply in 3 S3 cells. for exact
+repeats start a fresh server, maybe with `--no-cache-prompt -np 1`
+
+```
+python3 scripts/run_sequences.py --tag seq
+python3 scripts/run_sequences.py --from runs/seq_<stamp>
+python3 scripts/analyze_seq.py runs/seq_<stamp> --seqs S1,S2,S3 --out results_new
+python3 scripts/analyze_seq.py runs/seq_<stamp> --seqs S4 --out results_new/s4
+```
+
+our batch got interrupted by a dead battery and we resumed it with --from, so batch.json has three
+entries: the first run, the resume, and the temperature 0.7 recovery runs on S3. the second one says
+git_dirty: true only because the report files were untracked.
 
 ## other scripts
 

@@ -1,0 +1,4 @@
+seq,tests_equal,files_equal,nofault_misses,nofault_hits,nofault_passed
+S1,True,True,1,24,True
+S2,True,True,1,22,True
+S3,True,True,1,25,True

@@ -1,0 +1,47 @@
+\begin{tikzpicture}[figtext,
+  dot/.style={circle, fill=ink, draw=white, line width=0.6pt, minimum size=0.2cm, inner sep=0},
+  sq/.style={draw, rounded corners=1.5pt, minimum size=0.6cm, inner sep=0, font=\sffamily\scriptsize},
+  reuse/.style={fill=reuse, draw=ink!45, line width=0.4pt},
+  recomp/.style={fill=fault, draw=fault!70!black, line width=0.4pt},
+  forced/.style={fill=fault, draw=ink, line width=1.5pt, text=white, font=\sffamily\normalsize\bfseries},
+  pill/.style={draw, rounded corners=0.2cm, line width=0.6pt},
+  stepno/.style={circle, fill=ink, text=white, inner sep=0pt, minimum size=0.42cm, font=\sffamily\tiny\bfseries},
+  title/.style={font=\sffamily\small\bfseries}]
+\node[pill, fit={(1.0,-0.3) (2.1,0.3)}, inner sep=3pt, keepbox, rounded corners=0.2cm] (g1) {};
+\node[pill, fit={(4.8,-0.3) (6.6,0.3)}, inner sep=3pt, affbox] (g2) {};
+\node[pill, fit={(9.0,-0.3) (10.1,0.3)}, inner sep=3pt, draw=line, fill=black!4] (g3) {};
+\node[pill, fit={(12.4,-0.3) (14.2,0.3)}, inner sep=3pt, draw=line, fill=black!4] (g4) {};
+\draw[line, line width=2.4pt, line cap=round] (-0.3,0) -- (16.4,0);
+\foreach \x in {1.2,1.9,5.0,5.7,6.4,9.2,9.9,12.6,13.3,14.0} \node[dot] at (\x,0) {};
+\node[above=2pt of g1, title] {T1};
+\node[above=2pt of g2, title] (l2) {T2};
+\node[above=2pt of g3, title] {T3};
+\node[above=2pt of g4, title] {T4};
+\node[mk] at ($(l2.east)+(0.55,0)$) {F};
+\node[stepno, anchor=south west] (s2) at (0.2,1.0) {2};
+\node[anchor=west] at ($(s2.east)+(0.1,0)$) {kept as is};
+\draw[arr, color=fault, line width=1.4pt] (15.6,-0.15) to[bend left=16] coordinate[pos=0.5] (mid) ($(g2.south west)+(0.1,-0.05)$);
+\node[fill=white, inner sep=2pt, anchor=north west] (lab) at ($(mid)+(-1.7,-0.12)$) {roll back files to the start of T2};
+\node[stepno, left=3pt of lab] {1};
+\node[stepno] (s3) at (0.2,-1.9) {3};
+\node[anchor=west, title] at ($(s3.east)+(0.1,0)$) {rerun T2 to T4 through the prompt cache};
+\foreach \c/\n/\col in {1/R/research,2/P/plan,3/E1/exec,4/E2/exec,5/E3/exec} \node[font=\sffamily\scriptsize\bfseries, text=\col] at (3.0+0.95*\c-0.95,-2.6) {\n};
+\node[draw=keepborder, dashed, fill=keep, rounded corners=1.5pt, minimum width=4.55cm, minimum height=0.6cm, anchor=west, text=keepborder!50!black] at (2.6,-3.4) {kept, not rerun};
+\node[anchor=east, align=right] at (2.4,-3.4) {T1};
+\node[anchor=east, align=right] at (2.4,-4.2) {T2, wrong fact};
+\node[anchor=east, align=right] at (2.4,-5.0) {T3, other file};
+\node[anchor=east, align=right] at (2.4,-5.8) {T4, reads T2's file};
+\foreach \c/\s in {0/forced,1/recomp,2/recomp,3/recomp,4/recomp} \node[sq, \s] at (3.0+0.95*\c,-4.2) {};
+\node[sq, forced] at (3.0,-4.2) {!};
+\foreach \c in {0,...,4} \node[sq, reuse] at (3.0+0.95*\c,-5.0) {};
+\foreach \c/\s in {0/reuse,1/recomp,2/recomp,3/recomp,4/recomp} \node[sq, \s] at (3.0+0.95*\c,-5.8) {};
+\begin{scope}[on background layer]
+\node[card, fit={(9.4,-2.75) (14.2,-5.65)}, inner sep=0pt] {};
+\end{scope}
+\node[sq, reuse] at (9.9,-3.4) {};
+\node[anchor=west] at (10.4,-3.4) {reused: same prompt, saved reply};
+\node[sq, recomp] at (9.9,-4.2) {};
+\node[anchor=west] at (10.4,-4.2) {recomputed by the model};
+\node[sq, forced] at (9.9,-5.0) {!};
+\node[anchor=west] at (10.4,-5.0) {forced recompute (faulty stage)};
+\end{tikzpicture}

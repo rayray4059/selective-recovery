@@ -1,0 +1,7 @@
+method,seq,runs,new_tokens,new_calls,wall_s,mean_tokens,mean_calls,mean_wall_s,tokens_vs_restart,wall_vs_restart,reuse_frac,hits,misses
+restart,S4,9,389755,234,1478.29,43306.1,26,164.3,1.0,1.0,-,0,0
+checkpoint,S4,9,368690,216,1379.76,40965.6,24,153.3,0.95,0.93,-,0,0
+selective,S4,9,192396,109,779.71,21377.3,12.1,86.6,0.49,0.53,0.48,107,109
+restart,all,9,389755,234,1478.29,43306.1,26,164.3,1.0,1.0,-,0,0
+checkpoint,all,9,368690,216,1379.76,40965.6,24,153.3,0.95,0.93,-,0,0
+selective,all,9,192396,109,779.71,21377.3,12.1,86.6,0.49,0.53,0.48,107,109

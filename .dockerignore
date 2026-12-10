@@ -1,0 +1,7 @@
+.venv
+runs/*
+!runs/.gitkeep
+reports
+__pycache__
+.pytest_cache
+.git

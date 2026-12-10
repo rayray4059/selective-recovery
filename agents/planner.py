@@ -1,6 +1,8 @@
 import json
 from pathlib import Path
 
+from env.tools import ToolError
+
 PROMPT = (Path(__file__).parent / "prompts" / "planner.txt").read_text()
 STEP = {
     "type": "object",
@@ -11,7 +13,13 @@ SCHEMA = {"type": "object", "properties": {"steps": {"type": "array", "items": S
 
 
 def show_files(env, actor, paths):
-    return "\n\n".join(f"## Current {p}\n\n```python\n{env.call('read_file', actor, path=p)}```" for p in paths)
+    parts = []
+    for p in paths:
+        try:
+            parts.append(f"## Current {p}\n\n```python\n{env.call('read_file', actor, path=p)}```")
+        except ToolError as e:
+            parts.append(f"## Current {p}\n\n(missing: {e})")
+    return "\n\n".join(parts)
 
 
 def plan_change(env, llm, task, facts, feedback=None):

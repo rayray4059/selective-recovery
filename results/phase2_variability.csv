@@ -1,0 +1,4 @@
+seq,clean,temp0.7_s1,temp0.7_s2,temp0.7_s3,runs,all_pass,ticket_pass_rate,same_as_clean
+S1,1111,0000,0111,1111,3,1,0.58,1
+S2,1111,1100,0011,0011,3,0,0.5,0
+S3,1111,0010,1100,1100,3,0,0.42,0

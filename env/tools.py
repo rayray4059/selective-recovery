@@ -22,6 +22,11 @@ class Environment:
         self.registry = []
         self.channel = []
         self.step = 0
+        self.dedupe = False
+        self.published = []
+        self.posted = []
+        self.stale_from = None
+        self.base = None
 
     def call(self, tool, actor, **args):
         rec = {"i": len(self.log), "step": self.step, "actor": actor, "tool": tool,
@@ -40,8 +45,11 @@ class Environment:
             return rec["result"]
         except (ToolError, TypeError, OSError) as e:
             rec.setdefault("status", "error")
-            rec["error"] = str(e)
-            raise ToolError(str(e)) from e
+            msg = str(e)
+            for root in sorted({str(self.ws.path.resolve()), str(self.ws.path.absolute()), str(self.ws.path)}, key=len, reverse=True):
+                msg = msg.replace(root + "/", "").replace(root, ".")
+            rec["error"] = msg
+            raise ToolError(msg) from e
         finally:
             rec["commit_after"] = self.ws.head()
             rec["ms"] = round((time.time() - start) * 1000, 1)
@@ -71,6 +79,13 @@ class Environment:
 
     def do_read_file(self, actor, path):
         p = self.full(path)
+        if self.stale_from and self.base and self.rel(path) not in self.ws.changed_files(self.base):
+            if p.is_dir():
+                raise ToolError("no such file " + path)
+            try:
+                return self.ws.show(self.stale_from, self.rel(path))
+            except subprocess.CalledProcessError:
+                raise ToolError("no such file " + path)
         if not p.is_file():
             raise ToolError("no such file " + path)
         return p.read_text()
@@ -108,10 +123,25 @@ class Environment:
 
     def do_publish_release(self, actor, version):
         entry = {"version": version, "commit": self.ws.head(), "step": self.step, "actor": actor}
+        if self.dedupe:
+            try:
+                tree = self.ws.git("rev-parse", "HEAD:billing")
+            except subprocess.CalledProcessError:
+                raise ToolError("no billing package")
+            old = next((r for r in self.published + self.registry if r["version"] == version), None)
+            if old and old["tree"] == tree:
+                return {k: v for k, v in old.items() if k != "ticket"}
+            if old:
+                raise ToolError("version exists: " + version)
+            entry["tree"] = tree
         self.registry.append(entry)
         return entry
 
     def do_post_message(self, actor, channel, text):
+        if self.dedupe:
+            old = next((m for m in self.posted + self.channel if m["channel"] == channel and m["text"] == text), None)
+            if old:
+                return {k: v for k, v in old.items() if k != "ticket"}
         entry = {"channel": channel, "text": text, "step": self.step, "actor": actor}
         self.channel.append(entry)
         return entry
